@@ -8,7 +8,7 @@ tools="${ANDROID_HOME:?}/build-tools/37.0.0"
 ./scripts/build-release.sh
 dir=app/build/outputs/apk/release
 (cd "$dir" && sha256sum -c SHA256SUMS)
-apk="$dir/app-arm64-v8a-release.apk"
+apk="$dir/PlainSIP-${tag#v}.apk"
 "$tools/apksigner" verify --print-certs "$apk" | grep -F 'certificate SHA-256 digest: a29cedb9af4ff4bbb80704cf60f476539281a3aeb30d3aa2adbcd660a83b0498'
 info=$("$tools/aapt" dump badging "$apk")
 grep -F "package: name='cn.vectory.plainsip'" <<<"$info" | grep -F "versionName='${tag#v}'"
@@ -19,7 +19,7 @@ trap 'rm -f "$notes"' EXIT
 awk -v tag="$tag" '/^# / {active = ($2 == tag)} active' CHANGELOG.md > "$notes"
 [[ -s "$notes" ]]
 gh release create "$tag" --repo mfreceiver/PlainSIP --verify-tag --draft --title "PlainSIP $tag" \
-    --notes-file "$notes" "$dir/app-arm64-v8a-release.apk" "$dir/SHA256SUMS"
+    --notes-file "$notes" "$apk" "$dir/SHA256SUMS"
 if [[ ${2:-} == --publish ]]; then
     gh release edit "$tag" --repo mfreceiver/PlainSIP --draft=false --latest
 fi

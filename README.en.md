@@ -4,6 +4,8 @@
 
 A small SIP phone for a single PBX account on a trusted network. It registers in the foreground for outgoing calls and manual pickup. It declines incoming calls. Requires Android 15+. Public APKs support ARM64 only. Package `cn.vectory.plainsip` has separate storage from earlier development packages.
 
+**Manual upgrade**  Versions through v0.8.0 expect the old APK filename. Download `PlainSIP-0.8.0.apk` manually from GitHub. When the updated downloader ships, install that release manually once to resume in-app downloads.
+
 **Upgrading from v0.6.0**  Enter the full number on the dial pad. Length-based prefixes have been removed. Existing pickup codes become favorite direct contacts. The interface follows the system language (English or Simplified Chinese).
 
 ## Getting started
@@ -34,6 +36,6 @@ Use JDK 25, Android SDK 37.2 and Build Tools 37.0.0. The wrapper uses Gradle 9.9
 
 Set the local Git key `plainsip.signingFile` or environment variable `PLAINSIP_SIGNING_FILE` to a private properties file outside the repository with absolute storeFile, storePassword, keyAlias and optional keyPassword. Never commit credentials. Outputs are under `app/build/outputs/apk/release/`. Use x86_64 only for local emulation.
 
-Review [notices and corresponding source](THIRD_PARTY.md), version, changelog and source links. Test locally. After pushing the release commit and tag, run `./scripts/publish-release.sh vX.Y.Z` to create a draft with the ARM64 APK and SHA256SUMS. Publish manually after review. No cloud CI.
+Review [notices and corresponding source](THIRD_PARTY.md), version, changelog and source links. Test locally. After pushing the release commit and tag, run `./scripts/publish-release.sh vX.Y.Z` to create a draft with the ARM64 APK `PlainSIP-X.Y.Z.apk` and `SHA256SUMS`. Publish manually after review. No cloud CI.
 
 Original code is [AGPL-3.0-only](LICENSE).

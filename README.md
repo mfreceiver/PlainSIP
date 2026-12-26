@@ -4,6 +4,8 @@
 
 面向可信局域网 PBX 的轻量 Android SIP 电话。单账号，前台注册，主动外呼或通过交换机功能码抢接。应用不在后台等待来电。要求 Android 15 或更高版本，公开 APK 仅提供 ARM64。包名为 `cn.vectory.plainsip`，与旧包名的开发版数据隔离。
 
+**手动升级**　v0.8.0 及更早版本的应用内下载只识别旧文件名。请从 GitHub 手动下载 `PlainSIP-0.8.0.apk`。新版更新器发布后，需手动安装一次含新版更新器的版本。
+
 **从 v0.6.0 升级**　拨号盘不再按位数加前缀，请输入完整号码。旧抢接码会自动迁移为收藏的直拨联系人。界面支持简体中文和英文，跟随系统语言。
 
 ## 快速开始
@@ -35,6 +37,6 @@ JDK 25、Gradle Wrapper 9.9.4、AGP 9.5.3、Kotlin 2.5.0、Android SDK 37.2、Bu
 
 本地签名脚本读取 Git 本地配置 `plainsip.signingFile` 或环境变量 `PLAINSIP_SIGNING_FILE`，指向仓库外的 properties 文件，包含 storeFile 绝对路径、storePassword、keyAlias 和可选 keyPassword。勿提交密钥或密码。产物在 `app/build/outputs/apk/release/`，x86_64 仅用于模拟器。
 
-发布前核对 [第三方声明和源码](THIRD_PARTY.md)，更新版本、变更记录和源码链接，在本地测试。推送对应提交和标签后运行 `./scripts/publish-release.sh vX.Y.Z` 创建草稿，审核通过后手动发布。仅上传 ARM64 APK 和 SHA256SUMS。不使用云端 CI。
+发布前核对 [第三方声明和源码](THIRD_PARTY.md)，更新版本、变更记录和源码链接，在本地测试。推送对应提交和标签后运行 `./scripts/publish-release.sh vX.Y.Z` 创建草稿，审核通过后手动发布。仅上传 ARM64 安装包 `PlainSIP-X.Y.Z.apk` 和 `SHA256SUMS`。不使用云端 CI。
 
 原始代码按 [AGPL-3.0-only](LICENSE) 授权。

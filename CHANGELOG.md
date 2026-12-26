@@ -1,6 +1,15 @@
+# 0.8.1-dev · 未发布 / Unreleased
+
+- 本地发布脚本和应用内下载统一使用 `PlainSIP-X.Y.Z.apk`。
+- Release packaging and in-app downloads now use `PlainSIP-X.Y.Z.apk`.
+
 # v0.8.0
 
 Android 15+ · ARM64
+
+**手动升级提示**　请下载 `PlainSIP-0.8.0.apk` 覆盖安装。v0.8.0 及更早版本的应用内下载只识别旧文件名。新版更新器发布后，请从 [GitHub Releases](https://github.com/mfreceiver/PlainSIP/releases/latest) 手动安装一次含新版更新器的 APK，即可恢复应用内下载。
+
+**Manual upgrade**  Download `PlainSIP-0.8.0.apk` to install this release. Versions through v0.8.0 expect the old APK filename. Once the updated downloader ships, install that release manually from [GitHub Releases](https://github.com/mfreceiver/PlainSIP/releases/latest) to resume in-app downloads.
 
 - 简化设置列表和关于弹窗，手动检查更新移至「设置 → 关于」。授予系统悬浮窗权限后，通话退到后台自动显示计时窗。
 - 通讯录改为紧凑卡片，本机号码和服务器名称移至注册状态下方。收藏联系人显示在数字键上方，输入时隐藏。空号码时隐藏删除键。

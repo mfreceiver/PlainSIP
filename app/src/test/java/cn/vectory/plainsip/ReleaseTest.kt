@@ -11,9 +11,11 @@ class ReleaseTest {
         assertThrows(IllegalArgumentException::class.java) { Release.newer("v1.0.0-beta","0.6.0") }
     }
     @Test fun exactAsset() {
-        assertThrows(IllegalArgumentException::class.java) { Release.asset(listOf("x86_64")) }
-        val name = Release.asset(listOf("arm64-v8a"))
-        assertEquals("app-arm64-v8a-release.apk",name)
+        assertThrows(IllegalArgumentException::class.java) { Release.asset("v0.8.0",listOf("x86_64")) }
+        val name = Release.asset("v0.8.0",listOf("arm64-v8a"))
+        assertEquals("PlainSIP-0.8.0.apk",name)
+        assertEquals("PlainSIP-1.10.12.apk",Release.asset("v1.10.12",listOf("arm64-v8a")))
+        assertThrows(IllegalArgumentException::class.java) { Release.asset("v0.8.0/other",listOf("arm64-v8a")) }
         val line = "a".repeat(64) + "  $name"
         assertEquals("a".repeat(64),Release.checksum(line,name))
         assertTrue(runCatching { Release.checksum("$line\n$line",name) }.isFailure)

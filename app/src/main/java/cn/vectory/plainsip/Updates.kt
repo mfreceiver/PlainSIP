@@ -91,7 +91,7 @@ internal class Updates(private val activity: Activity, private val available: ()
     private fun download(tag: String) {
         task(R.string.downloading,{
             val base = "https://github.com/mfreceiver/PlainSIP/releases/download/$tag/"
-            val name = Release.asset(Build.SUPPORTED_ABIS.toList())
+            val name = Release.asset(tag,Build.SUPPORTED_ABIS.toList())
             val expected = Release.checksum(read(base+"SHA256SUMS"),name)
             val dir = File(activity.cacheDir,"updates").apply { mkdirs() }
             dir.listFiles()?.filter { it.lastModified() < System.currentTimeMillis()-86400000L }?.forEach { it.delete() }

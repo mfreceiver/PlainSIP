@@ -29,7 +29,7 @@ android {
     splits { abi { enable = true; reset(); include "arm64-v8a", "x86_64"; universalApk = false } }
     defaultConfig {
         minSdk = 35
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 9
         versionName = "0.6.1-dev"
     }

@@ -5,20 +5,10 @@ import org.junit.Test
 
 class RulesTest {
     private val s = Settings("pbx.example.org","5060","10001","","9")
-    @Test fun keypad() {
-        assertEquals("0",s.route("0"))
-        assertEquals("234",s.route("234"))
-        assertEquals("94567",s.route("4567"))
-        assertEquals("94567",s.route("94567"))
-        assertEquals("10002",s.route("10002"))
-        assertEquals("*#",s.route("*#"))
-    }
     @Test fun explicitRules() {
         val custom = s.copy(local="7",externalLine="88")
-        assertEquals("881234",custom.route("1234"))
-        assertEquals("7234",custom.route("234"))
-        assertEquals("88234",custom.route("234",true))
-        assertEquals("74567",custom.route("4567",false))
+        assertEquals("88234",Contact("A",Category.EXTERNAL,"234").dial(custom))
+        assertEquals("74567",Contact("B",Category.INTERNAL,"4567").dial(custom))
     }
     @Test fun optionalServerFields() {
         val named = s.copy(nickname="Office", password="test-password")
@@ -37,23 +27,20 @@ class RulesTest {
         assertNotNull(s.copy(host="host;transport=tcp").error())
         assertNotNull(s.copy(externalLine="9,").error())
     }
-    @Test fun configurableDigits() {
-        val custom = s.copy(internalDigits=2,externalDigits=5,local="7")
-        assertEquals("712",custom.route("12"))
-        assertEquals("912345",custom.route("12345"))
-        assertEquals("123",custom.route("123"))
-        assertEquals("*8",custom.route("*8"))
-        assertNotNull(custom.copy(internalDigits=5).error())
-        assertNotNull(custom.copy(externalDigits=21).error())
-        assertNotNull(custom.copy(internalDigits=0).error())
-    }
     @Test fun directContacts() {
-        val contact = Contact("Pickup",false,"*8#",direct=true,pinned=true)
+        val contact = Contact("Pickup",Category.DIRECT,"*8#",pinned=true)
         assertTrue(contact.validNumber())
-        assertFalse(contact.copy(direct=false).validNumber())
+        assertFalse(contact.copy(category=Category.INTERNAL).validNumber())
         assertFalse(contact.copy(number="12,3").validNumber())
         assertEquals("*8#",contact.dial(s.copy(local="9")))
         assertEquals("1234",contact.copy(number="1234").dial(s))
         assertEquals(contact.id,contact.copy(name="Desk").id)
+    }
+    @Test fun cityCalls() {
+        val city = Contact("City",Category.CITY,"12345678")
+        assertEquals("9912345678",city.dial(s))
+        assertEquals("12345678",city.dial(s.copy(cityPrefix="")))
+        assertEquals("8123",city.copy(number="123").dial(s.copy(cityPrefix="8")))
+        assertNotNull(s.copy(cityPrefix="9,").error())
     }
 }

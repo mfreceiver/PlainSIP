@@ -49,7 +49,7 @@ class Store(private val context: Context) {
         return Settings(value("host"), value("port","5060"), value("user"),
             value("local"), value("externalLine"), value("nickname"),
             runCatching { password() }.getOrElse { unreadable = true; "" },
-            prefs.getInt("internalDigits",3),prefs.getInt("externalDigits",4))
+            value("cityPrefix","99"))
     }
 
     fun save(s: Settings) {
@@ -60,8 +60,7 @@ class Store(private val context: Context) {
         }
         prefs.edit().putString("host",s.host).putString("port",s.port).putString("user",s.user)
             .putString("nickname",s.nickname).putString("secret",secret)
-            .putInt("internalDigits",s.internalDigits).putInt("externalDigits",s.externalDigits)
-            .putString("local",s.local).putString("externalLine",s.externalLine).apply()
+            .putString("cityPrefix",s.cityPrefix).putString("local",s.local).putString("externalLine",s.externalLine).apply()
         unreadable = false
     }
 
@@ -69,12 +68,18 @@ class Store(private val context: Context) {
         val rows = JSONArray(prefs.getString("contacts","[]"))
         val contacts = MutableList(rows.length()) {
             val row = rows.getJSONArray(it)
-            Contact(row.getString(0),row.getBoolean(1),row.getString(2),
-                row.optBoolean(3),row.optBoolean(4),row.optString(5).ifEmpty { java.util.UUID.randomUUID().toString() })
+            // Older rows used booleans at 1 (external) and 3 (direct).
+            val category = Category.entries.find { it.name == row.optString(1) } ?: when {
+                row.optBoolean(3) -> Category.DIRECT
+                row.optBoolean(1) -> Category.EXTERNAL
+                else -> Category.INTERNAL
+            }
+            Contact(row.getString(0),category,row.getString(2),row.optBoolean(4),
+                row.optString(5).ifEmpty { java.util.UUID.randomUUID().toString() })
         }
         val pickup = prefs.getString("pickup",null)
         if (!pickup.isNullOrBlank()) {
-            val contact = Contact(context.getString(R.string.pickup),false,pickup,direct=true,pinned=true)
+            val contact = Contact(context.getString(R.string.pickup),Category.DIRECT,pickup,pinned=true)
             contacts.add(contact)
             PickupWidget.ids(context).forEach { bind(it,contact.id) }
         }
@@ -92,8 +97,8 @@ class Store(private val context: Context) {
     fun saveContacts(rows: List<Contact>) {
         require(rows.count { it.pinned } <= 3)
         val data = JSONArray()
-        rows.forEach { data.put(JSONArray().put(it.name).put(it.externalLine).put(it.number)
-            .put(it.direct).put(it.pinned).put(it.id)) }
+        rows.forEach { data.put(JSONArray().put(it.name).put(it.category.name).put(it.number)
+            .put(it.category == Category.DIRECT).put(it.pinned).put(it.id)) }
         prefs.edit().putString("contacts",data.toString()).remove("pickup").apply()
         PickupWidget.refresh(context)
     }

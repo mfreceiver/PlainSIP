@@ -9,7 +9,7 @@ import java.lang.ref.WeakReference
 /** Microphone foreground service only for the lifetime of a single user-initiated call. */
 class CallService : Service() {
     companion object {
-        private const val CHANNEL = "ongoing_call"
+        const val CHANNEL = "ongoing_call"
         private const val ID = 1
         private const val END = "cn.vectory.plainsip.END"
         private var active: OngoingCall? = null

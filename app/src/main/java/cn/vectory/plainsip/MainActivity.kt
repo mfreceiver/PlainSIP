@@ -28,7 +28,9 @@ class MainActivity : Activity() {
     private val ink = Color.rgb(23,48,51)
     private val gray = Color.rgb(86,107,112)
     private val white = Color.WHITE
-    private lateinit var root: LinearLayout
+    private lateinit var root: SwipeTabs
+    private val permissionCheck by lazy { PermissionCheck(this) }
+    private var expandedEntry: String? = null
     private lateinit var page: LinearLayout
     private val overlay by lazy { CallOverlay(applicationContext) }
     private val history by lazy { History(this) }
@@ -93,7 +95,7 @@ class MainActivity : Activity() {
     private fun maintainHistory() {
         history.maintain {
             runOnUiThread {
-                if (!isDestroyed && !isFinishing && tab == 2 && phone == null && player == null) show(2)
+                if (!isDestroyed && !isFinishing && tab == 2 && expandedEntry == null && phone == null && player == null) show(2)
             }
         }
     }
@@ -168,7 +170,11 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        root = column()
+        root = SwipeTabs(this)
+        root.switch = { delta ->
+            val next = tab + delta
+            if (next in 0..3 && phone == null && pending == null) show(next)
+        }
         root.setOnApplyWindowInsetsListener { v, i ->
             val bars = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
             v.setPadding(dp(16)+bars.left,bars.top,dp(16)+bars.right,bars.bottom+dp(8))
@@ -178,6 +184,7 @@ class MainActivity : Activity() {
         tab = state?.getInt("tab") ?: 1
         digits = state?.getString("digits") ?: ""
         show(tab)
+        if (state == null && intent.action != QUICK_CALL) permissionCheck.firstLaunch()
         if (state == null && !intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) consume(intent)
     }
@@ -206,6 +213,9 @@ class MainActivity : Activity() {
     }
     private fun show(index: Int) {
         val previous = tab
+        if (currentFocus is EditText) window.insetsController?.hide(WindowInsets.Type.ime())
+        root.enabledForTabs = true
+        expandedEntry = null
         tab = index
         root.removeAllViews()
         page = column().apply { setPadding(dp(4),dp(12),dp(4),dp(16)) }
@@ -246,11 +256,7 @@ class MainActivity : Activity() {
         } else page.put(text("${s.user}  ·  ${s.serverLabel}",14,gray),26)
         page.put(View(this),0,1f)
         val display = text("",34,ink,true).apply { gravity = Gravity.CENTER; setSingleLine() }
-        val hint = text("",14,gray).apply { gravity = Gravity.CENTER }
-        fun refresh() {
-            display.text = digits
-            hint.text = if (digits.isEmpty()) getString(R.string.length_hint,s.internalDigits,s.externalDigits) else getString(R.string.dial_preview,s.route(digits))
-        }
+        fun refresh() { display.text = digits }
         val line = row()
         line.addView(View(this),dp(48),dp(48))
         line.put(display,60,1f)
@@ -261,7 +267,6 @@ class MainActivity : Activity() {
             setOnLongClickListener { digits = ""; refresh(); true }
         })
         page.put(line)
-        page.put(hint,34)
         refresh()
         for (keys in listOf("123","456","789","*0#")) {
             val r = row()
@@ -272,7 +277,7 @@ class MainActivity : Activity() {
         }
         val actions = row()
         actions.cell(icon(R.drawable.ic_call,getString(R.string.call),white,green) {
-            if (digits.isEmpty()) toast(getString(R.string.enter_number)) else dial(s.route(digits),digits)
+            if (digits.isEmpty()) toast(getString(R.string.enter_number)) else dial(digits,digits)
         })
         page.put(actions)
         val pins = contacts.filter { it.pinned }
@@ -294,27 +299,11 @@ class MainActivity : Activity() {
         header.put(text(getString(R.string.contacts),28,ink,true),60,1f)
         header.put(icon(R.drawable.ic_plus,getString(R.string.add_contact),green,mint) { edit(null) })
         page.put(header)
-        if (contacts.isEmpty()) {
-            page.put(View(this),0,1.5f)
-            page.put(ImageView(this).apply {
-                setImageResource(R.drawable.ic_contacts)
-                setColorFilter(green)
-                setPadding(dp(18),dp(18),dp(18),dp(18))
-                background = shape(mint,40)
-            },76)
-            (page.getChildAt(page.childCount-1).layoutParams as LinearLayout.LayoutParams).apply {
-                width = dp(76)
-                gravity = Gravity.CENTER_HORIZONTAL
-            }
-            page.put(View(this),12)
-            page.put(text(getString(R.string.empty_contacts),18,ink,true).apply { gravity = Gravity.CENTER },34)
-            page.put(text(getString(R.string.contact_help),14,gray).apply { gravity = Gravity.CENTER },36)
-            page.put(View(this),0,1f)
-        }
-        for (category in 0..2) {
+        if (contacts.isEmpty()) emptyState(R.drawable.ic_contacts,R.string.empty_contacts,R.string.contact_help)
+        for (category in Category.entries) {
             val group = contacts.filter { it.category == category }.sortedBy { it.name }
             if (group.isEmpty()) continue
-            page.put(text(categories()[category],15,green,true),48)
+            page.put(text(getString(category.label),15,green,true),48)
             group.forEach { c ->
                 val line = row()
                 line.put(column().apply {
@@ -328,10 +317,26 @@ class MainActivity : Activity() {
             }
         }
     }
-    private fun categories() = listOf(getString(R.string.direct),getString(R.string.internal),getString(R.string.external))
-    private val Contact.category get() = if (direct) 0 else if (externalLine) 2 else 1
+    private fun emptyState(image: Int, title: Int, help: Int) {
+        page.put(View(this),0,1.5f)
+        page.put(ImageView(this).apply {
+            setImageResource(image)
+            setColorFilter(green)
+            setPadding(dp(18),dp(18),dp(18),dp(18))
+            background = shape(mint,40)
+        },76)
+        (page.getChildAt(page.childCount-1).layoutParams as LinearLayout.LayoutParams).apply {
+            width = dp(76)
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        page.put(View(this),12)
+        page.put(text(getString(title),18,ink,true).apply { gravity = Gravity.CENTER },34)
+        page.put(text(getString(help),14,gray).apply { gravity = Gravity.CENTER })
+        page.put(View(this),0,1f)
+    }
+
     private fun detail(c: Contact) {
-        val category = categories()[c.category]
+        val category = getString(c.category.label)
         AlertDialog.Builder(this).setTitle(c.name)
             .setMessage(getString(R.string.contact_preview,category,c.number,c.dial(store.read())))
             .setPositiveButton(getString(R.string.close),null).setNeutralButton(getString(R.string.edit)) { _,_ -> edit(c) }
@@ -356,14 +361,37 @@ class MainActivity : Activity() {
     }
     private fun edit(c: Contact?) {
         val form = column().apply { setPadding(dp(24),dp(12),dp(24),0) }
-        val name = form.field(getString(R.string.name),c?.name ?: "")
-        val category = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,categories())
-            setSelection(c?.category ?: 0)
+        val categories = RadioGroup(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             contentDescription = getString(R.string.category)
+            background = shape(mint,14)
+            setPadding(dp(3),dp(3),dp(3),dp(3))
         }
-        form.put(text(getString(R.string.category),14,gray),28)
-        form.put(category,50)
+        Category.entries.forEach { kind ->
+            val choice = RadioButton(this).apply {
+                id = View.generateViewId()
+                buttonDrawable = null
+                gravity = Gravity.CENTER
+                setPadding(0,0,0,0)
+                text = getString(when (kind) {
+                    Category.INTERNAL -> R.string.category_local
+                    Category.EXTERNAL -> R.string.category_external
+                    else -> kind.label
+                })
+                contentDescription = getString(kind.label)
+                textSize = 14f
+                setOnCheckedChangeListener { _,checked ->
+                    setTextColor(if (checked) white else green)
+                    background = shape(if (checked) green else Color.TRANSPARENT,12)
+                }
+                setTextColor(green)
+            }
+            categories.put(choice,48,1f)
+            if (kind == (c?.category ?: Category.DIRECT)) categories.check(choice.id)
+        }
+        form.put(categories)
+        form.put(View(this),10)
+        val name = form.field(getString(R.string.name),c?.name ?: "")
         val number = form.field(getString(R.string.number),c?.number ?: "",InputType.TYPE_CLASS_PHONE)
         form.put(text(getString(R.string.direct_help),14,gray))
         val pin = CheckBox(this).apply {
@@ -375,8 +403,9 @@ class MainActivity : Activity() {
             .setView(ScrollView(this).apply { addView(form) })
             .setNegativeButton(getString(R.string.cancel),null).setPositiveButton(getString(R.string.save),null).show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val item = Contact(name.value(),category.selectedItemPosition == 2,number.value(),
-                category.selectedItemPosition == 0,pin.isChecked,c?.id ?: java.util.UUID.randomUUID().toString())
+            val selected = categories.indexOfChild(categories.findViewById(categories.checkedRadioButtonId))
+            val item = Contact(name.value(),Category.entries[selected],number.value(),
+                pin.isChecked,c?.id ?: java.util.UUID.randomUUID().toString())
             when {
                 item.name.isEmpty() -> name.error = getString(R.string.enter_name)
                 !item.validNumber() -> number.error = getString(R.string.invalid_number)
@@ -411,8 +440,12 @@ class MainActivity : Activity() {
         val s = store.read()
         statusHeader(getString(R.string.settings))
         option(R.drawable.ic_server,getString(R.string.sip_server),if (s.host.isBlank()) getString(R.string.unset) else "${s.serverLabel}  ·  ${s.user}") { configure(true) }
-        option(R.drawable.ic_dialpad,getString(R.string.rules),getString(R.string.rule_summary,s.internalDigits,
-            s.local.ifEmpty { getString(R.string.direct) },s.externalDigits,s.externalLine.ifEmpty { getString(R.string.direct) })) { configure(false) }
+        option(R.drawable.ic_dialpad,getString(R.string.rules),getString(R.string.rule_summary,
+            s.local.ifEmpty { getString(R.string.direct) },s.externalLine.ifEmpty { getString(R.string.direct) },
+            s.cityPrefix.ifEmpty { getString(R.string.direct) })) { configure(false) }
+        option(R.drawable.ic_permissions,getString(R.string.permission_check),getString(R.string.permission_summary)) {
+            permissionCheck.show()
+        }
         val retention = if (history.hours == 0) getString(R.string.no_limit) else getString(R.string.hours,history.hours)
         val size = if (history.maxMB == 0) getString(R.string.no_size) else "${history.maxMB} MB"
         option(R.drawable.ic_record,getString(R.string.auto_record),(if (history.automatic) getString(R.string.enabled) else getString(R.string.disabled)) + " · $retention · $size") {
@@ -446,7 +479,7 @@ class MainActivity : Activity() {
             }
         }
         val version = packageManager.getPackageInfo(packageName,0).versionName
-        if ("arm64-v8a" in android.os.Build.SUPPORTED_ABIS) option(R.drawable.ic_update,getString(R.string.check_updates),getString(R.string.manual_only)) { updates.check() }
+        option(R.drawable.ic_update,getString(R.string.check_updates),getString(R.string.manual_only)) { updates.check() }
         option(R.drawable.ic_info,getString(R.string.about),"PlainSIP  ·  $version") {
             AlertDialog.Builder(this).setTitle("PlainSIP  $version").setIcon(R.drawable.phone)
                 .setNeutralButton(R.string.source) { _,_ ->
@@ -557,13 +590,11 @@ class MainActivity : Activity() {
             form.put(result,48)
             form.put(text(getString(R.string.test_help),13,gray))
         } else {
-            val internal = form.field(getString(R.string.internal_digits),s.internalDigits.toString(),InputType.TYPE_CLASS_NUMBER)
             val local = form.field(getString(R.string.internal_prefix),s.local,InputType.TYPE_CLASS_PHONE)
-            val external = form.field(getString(R.string.external_digits),s.externalDigits.toString(),InputType.TYPE_CLASS_NUMBER)
             val externalLine = form.field(getString(R.string.external_prefix),s.externalLine,InputType.TYPE_CLASS_PHONE)
+            val city = form.field(getString(R.string.city_prefix),s.cityPrefix,InputType.TYPE_CLASS_PHONE)
             form.put(text(getString(R.string.rule_help),14,gray))
-            read = { s.copy(internalDigits=internal.value().toIntOrNull() ?: 0,
-                externalDigits=external.value().toIntOrNull() ?: 0,local=local.value(),externalLine=externalLine.value()) }
+            read = { s.copy(local=local.value(),externalLine=externalLine.value(),cityPrefix=city.value()) }
         }
         val d = AlertDialog.Builder(this).setTitle(if (server) getString(R.string.sip_server) else getString(R.string.rules))
             .setView(ScrollView(this).apply { addView(form) })
@@ -620,54 +651,152 @@ class MainActivity : Activity() {
         }
 
     private fun callLog() {
-        page.put(text(getString(R.string.history),28,ink,true),54)
+        page.put(text(getString(R.string.history),28,ink,true),60)
         val entries = history.entries()
-        if (entries.isEmpty()) page.put(text(getString(R.string.empty_history),15,gray),70)
+        if (entries.isEmpty()) emptyState(R.drawable.ic_history,R.string.history_empty_title,R.string.empty_history)
         val format = java.text.SimpleDateFormat("MM/dd  HH:mm",java.util.Locale.getDefault())
-        for (e in entries) {
+        var collapse: (() -> Unit)? = null
+        for (entry in entries) {
+            var e = entry
             val recorded = history.file(e).length() > 44
             val title = if (e.pickup) getString(R.string.pickup_call) else e.title
-            val duration = when (e.result) {
-                "connected" -> android.text.format.DateUtils.formatElapsedTime(e.seconds)
-                "interrupted" -> getString(R.string.interrupted)
-                "cancelled" -> getString(R.string.cancelled)
-                else -> getString(R.string.unanswered)
+            val (image,color,label) = when (e.result) {
+                "connected" -> Triple(R.drawable.ic_outgoing,green,R.string.connected)
+                "cancelled" -> Triple(R.drawable.ic_cancelled,0xff9a6100.toInt(),R.string.cancelled)
+                "interrupted" -> Triple(R.drawable.ic_interrupted,0xff944096.toInt(),R.string.interrupted)
+                else -> Triple(R.drawable.ic_unanswered,0xffb93949.toInt(),R.string.unanswered)
             }
+            val status = if (e.result == "connected") android.text.format.DateUtils.formatElapsedTime(e.seconds)
+                else getString(label)
             val card = column().apply {
-                setPadding(dp(14),dp(10),dp(14),dp(8))
-                background = RippleDrawable(ColorStateList.valueOf(0x20007063),shape(white),null)
-                setOnClickListener { entryDetail(e) }
+                setPadding(dp(10),dp(6),dp(10),dp(6))
+                background = RippleDrawable(ColorStateList.valueOf(0x20007063),shape(white,14),null)
             }
+            val line = row()
+            line.addView(ImageView(this).apply {
+                setImageResource(image)
+                setColorFilter(color)
+                contentDescription = getString(label)
+                setPadding(0,0,dp(8),0)
+            },dp(30),dp(22))
+            val info = column()
             val headline = row()
-            if (e.favorite) headline.addView(ImageView(this).apply {
+            val star = ImageView(this).apply {
                 setImageResource(R.drawable.ic_starred)
-                setColorFilter(0xffcd8500.toInt())
+                setColorFilter(0xffb87500.toInt())
                 contentDescription = getString(R.string.favorite)
-                setPadding(0,0,dp(5),0)
-            },dp(23),dp(18))
-            headline.put(single(title,18,ink,true),32,1f)
-            headline.put(text(format.format(java.util.Date(e.time)),13,gray),32)
-            card.put(headline)
+                visibility = if (e.favorite) View.VISIBLE else View.GONE
+                setPadding(0,0,dp(4),0)
+            }
+            headline.addView(star,dp(20),dp(16))
+            headline.put(single(title,16,ink,true),26,1f)
+            val date = text(format.format(java.util.Date(e.time)),12,gray)
+            headline.put(date,26)
+            info.put(headline)
             val second = row()
-            if (recorded) {
-                val tag = text(getString(R.string.recorded),12,green,true).apply {
-                    setPadding(dp(7),0,dp(9),0)
+            second.put(text(status,13,color),24)
+            val preview = single(e.note,13,gray).apply { setPadding(dp(8),0,0,0) }
+            second.put(preview,24,1f)
+            info.put(second)
+            line.put(info,0,1f)
+            card.put(line)
+            val playback = if (recorded) {
+                val tag = text("",12,green,true).apply {
+                    setPadding(dp(6),0,dp(6),0)
                     background = shape(mint,9)
                 }
                 val hit = FrameLayout(this)
-                hit.addView(tag,FrameLayout.LayoutParams(-2,dp(26),Gravity.CENTER_VERTICAL))
+                hit.addView(tag,FrameLayout.LayoutParams(-2,dp(26),Gravity.CENTER))
                 hit.setOnClickListener { play(e,tag) }
-                hit.contentDescription = getString(R.string.play)
+                hit.setPadding(dp(6),0,0,0)
                 playTag(tag,false)
-                second.put(hit,46)
+                line.put(hit,50)
+                hit
+            } else null
+            card.setOnClickListener {
+                val wasOpen = expandedEntry == e.id
+                collapse?.invoke()
+                if (wasOpen) return@setOnClickListener
+                expandedEntry = e.id
+                date.visibility = View.GONE
+                star.visibility = View.GONE
+                preview.text = ""
+                val form = column()
+                val actions = row()
+                headline.put(actions,48)
+                card.put(form)
+                if (playback != null) line.removeView(playback)
+                val note = entryNote(form,e,playback)
+                collapse = {
+                    if (note.hasFocus()) window.insetsController?.hide(WindowInsets.Type.ime())
+                    if (playback != null) {
+                        (playback.parent as LinearLayout).removeView(playback)
+                        line.put(playback,50)
+                    }
+                    card.removeView(form)
+                    headline.removeView(actions)
+                    date.visibility = View.VISIBLE
+                    star.visibility = if (e.favorite) View.VISIBLE else View.GONE
+                    preview.text = e.note
+                    expandedEntry = null
+                    collapse = null
+                }
+                fun favoriteIcon(v: ImageButton) {
+                    v.setImageResource(if (e.favorite) R.drawable.ic_starred else R.drawable.ic_star)
+                    v.setColorFilter(if (e.favorite) 0xffb87500.toInt() else gray)
+                    v.isSelected = e.favorite
+                    v.contentDescription = getString(if (e.favorite) R.string.unfavorite else R.string.keep)
+                    v.tooltipText = v.contentDescription
+                }
+                actions.put(icon(R.drawable.ic_star,getString(R.string.favorite)) {
+                    e = e.copy(favorite=!e.favorite)
+                    history.save(e)
+                    favoriteIcon(it)
+                }.also { favoriteIcon(it) })
+                actions.put(icon(R.drawable.ic_trash,getString(R.string.remove_entry),0xffb93949.toInt()) { remove(e,false) })
+                actions.put(icon(R.drawable.ic_save,getString(R.string.save)) {
+                    e = e.copy(note=note.value().replace(Regex("[\\r\\n]+")," "))
+                    history.save(e)
+                    collapse?.invoke()
+                })
             }
-            val note = single(e.note,14,gray).apply { if (recorded) setPadding(dp(8),0,0,0) }
-            second.put(note,40,1f)
-            second.put(text(duration,14,gray).apply { setPadding(dp(6),0,0,0) },40)
-            card.put(second)
-            page.put(View(this),10)
+            page.put(View(this),5)
             page.put(card)
         }
+    }
+
+    private fun entryNote(form: LinearLayout, e: Entry, playback: FrameLayout?): EditText {
+        val date = java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm",java.util.Locale.getDefault()).format(java.util.Date(e.time))
+        val metadata = row()
+        metadata.put(text("$date  ·  ${e.number}",14,gray),0,1f)
+        if (playback != null) metadata.put(playback,48)
+        form.put(metadata)
+        val line = row()
+        val label = getString(R.string.note)
+        line.put(text(label,14,gray).apply { setPadding(0,0,dp(8),0) },48)
+        val note = EditText(this).apply {
+            setSingleLine()
+            textSize = 15f
+            contentDescription = label
+            hint = getString(R.string.note_hint)
+            filters = arrayOf(android.text.InputFilter.LengthFilter(100))
+            setText(e.note)
+        }
+        line.put(note,48,1f)
+        form.put(line)
+        if (playback != null) {
+            val buttons = row()
+            buttons.cell(button(getString(R.string.share),mint,green,14) {
+                stopPlayer()
+                runCatching { startActivity(RecordingProvider.share(this,e.id)) }
+                    .onFailure { toast(getString(R.string.share_failed)) }
+            },48)
+            buttons.cell(button(getString(R.string.remove_audio),white,0xffb93949.toInt(),14) {
+                remove(e,true)
+            },48)
+            form.put(buttons)
+        }
+        return note
     }
 
     private fun playTag(tag: TextView, active: Boolean) {
@@ -680,45 +809,6 @@ class MainActivity : Activity() {
         (tag.parent as View).contentDescription = if (active) getString(R.string.stop_play) else getString(R.string.play)
     }
 
-    private fun entryDetail(e: Entry) {
-        val recorded = history.file(e).length() > 44
-        val form = column().apply { setPadding(dp(22),dp(8),dp(22),0) }
-        val date = java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm",java.util.Locale.getDefault()).format(java.util.Date(e.time))
-        val kind = if (e.pickup) getString(R.string.pickup) else getString(R.string.call)
-        form.put(text("$date  ·  $kind ${e.number}",14,gray),34)
-        val favorite = CheckBox(this).apply {
-            text = getString(R.string.keep)
-            isChecked = e.favorite
-            setTextColor(ink)
-        }
-        form.put(favorite,50)
-        val note = form.field(getString(R.string.note),e.note)
-        note.hint = getString(R.string.note_hint)
-        note.filters = arrayOf(android.text.InputFilter.LengthFilter(100))
-        val dialog = AlertDialog.Builder(this).setTitle(if (e.pickup) getString(R.string.pickup_call) else e.title)
-            .setView(ScrollView(this).apply { addView(form) })
-            .setNegativeButton(getString(R.string.cancel),null)
-            .setNeutralButton(getString(R.string.remove_entry)) { _,_ -> remove(e,false) }
-            .setPositiveButton(getString(R.string.save)) { _,_ ->
-                val clean = note.value().replace(Regex("[\\r\\n]+")," ")
-                history.save(e.copy(favorite=favorite.isChecked,note=clean))
-                show(2)
-            }.create()
-        if (recorded) {
-            val buttons = row()
-            buttons.cell(button(getString(R.string.share),mint,green,14) {
-                stopPlayer()
-                runCatching { startActivity(RecordingProvider.share(this,e.id)) }
-                    .onFailure { toast(getString(R.string.share_failed)) }
-            },48)
-            buttons.cell(button(getString(R.string.remove_audio),white,0xffb93949.toInt(),14) {
-                dialog.dismiss()
-                remove(e,true)
-            },48)
-            form.put(buttons)
-        }
-        dialog.show()
-    }
     private fun remove(e: Entry, audioOnly: Boolean) {
         AlertDialog.Builder(this).setMessage(if (audioOnly) getString(R.string.confirm_audio) else getString(R.string.confirm_entry))
             .setNegativeButton(getString(R.string.cancel),null).setPositiveButton(getString(R.string.delete)) { _,_ ->
@@ -736,25 +826,16 @@ class MainActivity : Activity() {
         s.error()?.let { if (editor == null) configure(true); return }
         stopPlayer()
         editor?.dismiss()
-        val permissions = mutableListOf<String>()
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-            permissions.add(Manifest.permission.RECORD_AUDIO)
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            val prefs = getSharedPreferences("phone",MODE_PRIVATE)
-            if (!prefs.getBoolean("askedNotifications",false)) {
-                permissions.add(Manifest.permission.POST_NOTIFICATIONS)
-                prefs.edit().putBoolean("askedNotifications",true).apply()
-            }
-        }
-        if (permissions.isNotEmpty()) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             pending = Request(number,title)
-            requestPermissions(permissions.toTypedArray(),1)
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),1)
             return
         }
         overlay.update(getString(R.string.calling),0L)
         val entry = history.begin(title,number,false)
         val audio = if (history.automatic) history.capture(entry) else null
         root.removeAllViews()
+        root.enabledForTabs = false
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = 0
@@ -834,7 +915,7 @@ class MainActivity : Activity() {
             failed = audio.length() <= 44
             history.finishCapture(audio) { ok ->
                 if (ok) runOnUiThread {
-                    if (!isDestroyed && tab == 2 && phone == null && player == null) show(2)
+                    if (!isDestroyed && tab == 2 && expandedEntry == null && phone == null && player == null) show(2)
                 } else runOnUiThread {
                     if (!isDestroyed) toast(getString(R.string.aac_failed))
                 }
@@ -892,6 +973,13 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code,names,results)
+        if (code == PermissionCheck.INITIAL || code == PermissionCheck.REVIEW) {
+            if (code == PermissionCheck.REVIEW) permissionCheck.show()
+            if (android.os.Build.VERSION.SDK_INT >= 37 && Manifest.permission.ACCESS_LOCAL_NETWORK in names &&
+                checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED)
+                register(refresh=true)
+            return
+        }
         val request = pending ?: return
         pending = null
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {

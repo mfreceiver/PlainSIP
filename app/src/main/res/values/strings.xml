@@ -9,7 +9,6 @@
     <string name="settings">Settings</string>
     <string name="welcome">Add a SIP account to get started. Testing registers the account without making a call.</string>
     <string name="setup">Set up SIP server</string>
-    <string name="dial_preview">Will dial %1$s</string>
     <string name="backspace">Delete digit, hold to clear</string>
     <string name="call">Call</string>
     <string name="enter_number">Enter a number</string>
@@ -38,7 +37,7 @@
     <string name="pin_full">Unpin another contact first</string>
     <string name="sip_server">SIP server</string>
     <string name="unset">Not set</string>
-    <string name="rules">Dialing rules</string>
+    <string name="rules">Contact prefixes</string>
     <string name="no_limit">No expiry</string>
     <string name="hours">%1$d h</string>
     <string name="no_size">No size limit</string>
@@ -69,11 +68,9 @@
     <string name="changed">Settings changed. Test again.</string>
     <string name="test">Test connection</string>
     <string name="test_help">This temporarily registers your account without calling. Re-enter your password after changing server, port or account.</string>
-    <string name="internal_digits">Internal digits</string>
     <string name="internal_prefix">Internal prefix (blank for direct)</string>
-    <string name="external_digits">External digits</string>
     <string name="external_prefix">External prefix (blank for direct)</string>
-    <string name="rule_help">Dial pad prefixes depend on length. Contacts use their category. Direct numbers skip prefixes.</string>
+    <string name="rule_help">Prefixes apply only to contacts, pins and widgets. On the dial pad enter the full number, including any prefix.</string>
     <string name="resave_first">Re-save your SIP password first</string>
     <string name="save_failed">Cannot save settings. Check device keys and free space.</string>
     <string name="play_failed">Cannot play recording</string>
@@ -86,7 +83,7 @@
     <string name="playing">Playing</string>
     <string name="stop_play">Stop playback</string>
     <string name="pickup">Pickup</string>
-    <string name="keep">Favorite · keep recording</string>
+    <string name="keep">Favorite and keep recording</string>
     <string name="note">Note</string>
     <string name="note_hint">Add a one-line note</string>
     <string name="remove_entry">Delete entry</string>
@@ -124,9 +121,7 @@
     <string name="invalid_port">Port must be 1–65535</string>
     <string name="invalid_account">Check your SIP account</string>
     <string name="invalid_prefix">Use up to 10 digits, * or # in a prefix</string>
-    <string name="invalid_length">Choose different lengths from 1 to 20</string>
-    <string name="length_hint">Digits · Internal %1$d · External %2$d</string>
-    <string name="rule_summary">Internal length %1$d · %2$s\nExternal length %3$d · %4$s</string>
+    <string name="rule_summary">Internal · %1$s\nExternal · %2$s\nLocal · %3$s</string>
     <string name="recording">Recording</string>
     <string name="return_call">Return to call</string>
     <string name="sip_call">SIP call</string>
@@ -147,4 +142,26 @@
     <string name="call_failed">Call failed · %1$d %2$s</string>
     <string name="ended">Call ended</string>
     <string name="source">Project</string>
+    <string name="history_empty_title">No calls yet</string>
+    <string name="permission_check">Permission check</string>
+    <string name="permission_summary">Microphone, notifications, local network and special access</string>
+    <string name="microphone">Microphone</string>
+    <string name="notifications">Call notifications</string>
+    <string name="network">Local network</string>
+    <string name="install_access">Install updates (optional)</string>
+    <string name="granted">Allowed</string>
+    <string name="denied">Not allowed</string>
+    <string name="not_needed">No separate permission needed</string>
+    <string name="permission_row">%1$s · %2$s</string>
+    <string name="app_settings">App settings</string>
+    <string name="request_missing">Request permissions</string>
+    <string name="open_failed">Unable to open system settings</string>
+    <string name="latest_version">Latest stable release %1$s\nInstalled version %2$s</string>
+    <string name="unsupported_abi">This device cannot install ARM64 APKs</string>
+    <string name="connected">Connected</string>
+    <string name="unfavorite">Remove favorite</string>
+    <string name="category_local">Internal</string>
+    <string name="category_external">External</string>
+    <string name="city">Local</string>
+    <string name="city_prefix">Local call prefix (blank for direct)</string>
 </resources>

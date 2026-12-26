@@ -1,8 +1,9 @@
 # 0.6.1-dev · 未发布 / Unreleased
 
 - 抢接改用直拨联系人，旧号码自动迁移。拨号盘最多固定三人，每个桌面组件独立选择联系人。
-- 可配置分机位数及前缀。完善首次配置、关于页、图标、简体中文和英文界面。
-- Direct contacts replace dedicated pickup settings. Pin up to three contacts and select each widget separately. Custom extension lengths, setup guidance, adaptive icon and English / Simplified Chinese UI.
+- 拨号盘原样拨出。联系人类别首行单选，新增市话，默认前缀 99。支持横向换页、首次权限申请和权限检查，通话记录可展开编辑。手动检查更新显示当前及最新稳定版。
+- 完善首次配置、关于页、图标、简体中文和英文界面。
+- Dial exactly as typed. Choose a contact category including Local (default prefix 99). Direct contacts replace dedicated pickup settings. Pin up to three contacts and select widgets independently. Swipe between tabs, review permissions, edit history inline and compare versions. English and Simplified Chinese UI.
 
 # v0.6.0
 

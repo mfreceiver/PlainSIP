@@ -9,12 +9,12 @@ A small SIP phone for a single PBX account on a trusted network. It registers in
 ## Getting started
 
 1. Tap **Set up SIP server**. Enter a host, port (UDP 5060 by default) and account. Nickname and password are optional. Test connection temporarily registers the account without dialing.
-2. In Settings → Dialing rules, choose distinct internal and external lengths (3 and 4 by default). Blank prefixes dial directly. Only numeric keypad entries use length matching. Contacts use their selected category.
+2. Enter the entire number on the dial pad, including any required prefix. Swipe horizontally between tabs. Settings → Contact prefixes applies only to contacts, pins and widgets. Internal and external prefixes default to blank. Local calls default to 99. Direct contacts never add a prefix.
 3. For pickup, add a contact named Pickup, select Direct and enter your PBX feature code. Direct numbers support * and #. Pin up to three contacts below the dial pad. Long-press a pin for details. Upgrading converts the previous pickup code to a pinned direct contact.
 4. Add a 1×1 Speed dial widget and choose a contact. Tapping the widget calls that contact. Each widget displays a name and retains its own selection. Deleting a contact requires choosing again.
 5. Optional local recording is off by default. Obtain consent before enabling it. Play, favorite, annotate, share or delete recordings from History. Return to a call via the notification or optional overlay.
 
-Only tapping Check for updates on ARM64 contacts GitHub for updates. Read the release notes and choose whether to download. PlainSIP checks SHA-256, package, release version, increasing version code and signing certificate before offering to open the system installer. No automatic checks or silent installs.
+On first launch, PlainSIP requests microphone and notification access, plus local network permission on Android 17+. Review access under Settings → Permission check. Only tapping Check for updates contacts GitHub for updates. Both the installed and latest stable versions are shown. ARM64 users can download updates. The app checks SHA-256, package, version and signer before asking to open the system installer.
 
 ## Local builds
 

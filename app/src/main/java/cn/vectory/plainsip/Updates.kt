@@ -68,12 +68,23 @@ internal class Updates(private val activity: Activity, private val available: ()
             val info = JSONObject(read("https://api.github.com/repos/mfreceiver/PlainSIP/releases/latest"))
             require(!info.getBoolean("draft") && !info.getBoolean("prerelease"))
             val tag = info.getString("tag_name")
-            if (Release.newer(tag,checkNotNull(installed.versionName))) tag to info.optString("body") else null
-        }) { update ->
-            if (update == null) toast(R.string.current_version)
-            else AlertDialog.Builder(activity).setTitle("PlainSIP ${update.first}")
-                .setMessage(update.second).setNegativeButton(android.R.string.cancel,null)
-                .setPositiveButton(R.string.download) { _,_ -> download(update.first) }.show()
+            val newer = Release.newer(tag,checkNotNull(installed.versionName))
+            Triple(tag,newer,info.optString("body"))
+        }) { (tag,newer,notes) ->
+            val versions = activity.getString(R.string.latest_version,tag,installed.versionName)
+            val compatible = "arm64-v8a" in Build.SUPPORTED_ABIS
+            val message = when {
+                !newer -> activity.getString(R.string.current_version)
+                !compatible -> activity.getString(R.string.unsupported_abi)
+                else -> notes
+            }
+            val dialog = AlertDialog.Builder(activity).setTitle(R.string.check_updates)
+                .setMessage("$versions\n\n$message")
+            if (newer && compatible) {
+                dialog.setNegativeButton(android.R.string.cancel,null)
+                    .setPositiveButton(R.string.download) { _,_ -> download(tag) }
+            } else dialog.setPositiveButton(android.R.string.ok,null)
+            dialog.show()
         }
     }
 

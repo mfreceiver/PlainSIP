@@ -36,7 +36,7 @@ class MainActivity : Activity() {
     private var lastConfig = android.content.res.Configuration()
     private lateinit var root: SwipeTabs
     private val permissionCheck by lazy { PermissionCheck(this) }
-    private var expandedEntry: String? = null
+    private var historyDialog: AlertDialog? = null
     private lateinit var page: LinearLayout
     private val overlay by lazy { CallOverlay(applicationContext) }
     private val history by lazy { History(this) }
@@ -65,7 +65,8 @@ class MainActivity : Activity() {
         }
         badge?.apply {
             tooltipText = getString(if (color == danger) R.string.diagnose else R.string.register)
-            text = getString(R.string.registration_badge,getString(registration.label))
+            val label = if (registration == Registration.READY && session.onBackup) R.string.backup_ready else registration.label
+            text = getString(R.string.registration_badge,getString(label))
             setTextColor(color)
             contentDescription = "SIP ${getString(registration.label)} $detail"
         }
@@ -102,12 +103,13 @@ class MainActivity : Activity() {
     private fun maintainHistory() {
         history.maintain {
             runOnUiThread {
-                if (!isDestroyed && !isFinishing && tab == 2 && expandedEntry == null && phone == null && player == null) show(2)
+                if (!isDestroyed && !isFinishing && tab == 2 && historyDialog == null && phone == null && player == null) show(2)
             }
         }
     }
     override fun onStop() {
         foreground = false
+        historyDialog?.dismiss()
         stopPlayer()
         testing?.text = getString(R.string.retest)
         testing = null
@@ -255,7 +257,7 @@ class MainActivity : Activity() {
         val previous = tab
         if (currentFocus is EditText) window.insetsController?.hide(WindowInsets.Type.ime())
         root.enabledForTabs = true
-        expandedEntry = null
+        historyDialog?.dismiss()
         tab = index
         stopPlayer()
         root.removeAllViews()
@@ -317,22 +319,10 @@ class MainActivity : Activity() {
             ellipsize = android.text.TextUtils.TruncateAt.START
         }
         val actions = row()
-        val pins = contacts.filter { it.pinned }
-        val bar = row()
-        pins.forEach { c ->
-            bar.cell(button(c.name,mint,green,15) { dial(c.dial(s),c.name) }.apply {
-                setSingleLine()
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setOnLongClickListener { detail(c); true }
-            },48)
-        }
-        val belowFavorites = View(this)
         val line = row()
         fun refresh() {
             display.text = digits
             line.visibility = if (digits.isEmpty()) View.INVISIBLE else View.VISIBLE
-            belowFavorites.visibility = if (digits.isEmpty()) View.VISIBLE else View.GONE
-            bar.visibility = if (digits.isEmpty()) View.VISIBLE else View.INVISIBLE
             val label = getString(if (digits.isEmpty()) R.string.redial else R.string.call)
             actions.getChildAt(0)?.let { it.contentDescription = label; it.tooltipText = label }
         }
@@ -344,11 +334,7 @@ class MainActivity : Activity() {
             contentDescription = getString(R.string.backspace)
             setOnLongClickListener { digits = ""; refresh(); true }
         })
-        left.put(FrameLayout(this).apply {
-            addView(line,FrameLayout.LayoutParams(-1,-2,Gravity.CENTER))
-            if (pins.isNotEmpty()) addView(bar,FrameLayout.LayoutParams(-1,-2,Gravity.CENTER))
-        })
-        if (!landscape && pins.isNotEmpty()) left.put(belowFavorites,0,1f)
+        left.put(line)
         for (keys in listOf("123","456","789","*0#")) {
             val r = row()
             keys.forEach { k -> r.cell(button(k.toString(),surface,ink,25) {
@@ -383,28 +369,36 @@ class MainActivity : Activity() {
         header.put(icon(R.drawable.ic_plus,getString(R.string.add_contact)) { edit(null) })
         page.put(header)
         if (contacts.isEmpty()) emptyState(R.drawable.ic_contacts,R.string.empty_contacts,R.string.contact_help)
-        for (category in Category.entries) {
-            val group = contacts.filter { it.category == category }.sortedBy { it.name }
-            if (group.isEmpty()) continue
-            page.put(text(getString(category.label),15,green,true),48)
-            group.forEachIndexed { index,c ->
-                val line = row().apply {
-                    background = cardBackground()
-                    setPadding(dp(12),0,dp(6),0)
-                    setOnClickListener { detail(c) }
-                }
-                line.put(column().apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    put(row().apply {
-                        if (c.pinned) favoriteStar(true)
-                        put(single(c.name,18,ink,true),0,1f)
-                    })
-                    put(text(c.number,15,gray).apply { includeFontPadding = false })
-                },56,1f)
-                line.put(icon(R.drawable.ic_call,getString(R.string.call_name,c.name)) { dial(c.dial(store.read()),c.name) })
-                page.put(line)
-                if (index > 0) (line.layoutParams as LinearLayout.LayoutParams).topMargin = dp(5)
+        val sorted = contacts.sortedWith(compareByDescending<Contact> { it.pinned }.thenBy { it.name })
+        sorted.forEach { c ->
+            val line = row().apply {
+                background = cardBackground()
+                setPadding(dp(12),0,dp(6),0)
+                setOnClickListener { detail(c) }
             }
+            line.put(column().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                put(row().apply {
+                    if (c.pinned) favoriteStar(true)
+                    put(single(c.name,18,ink,true),0,1f)
+                })
+                val tint = when (c.category) {
+                    Category.DIRECT -> green
+                    Category.INTERNAL -> getColor(R.color.internal_tag)
+                    Category.EXTERNAL -> getColor(R.color.interrupted)
+                    Category.CITY -> getColor(R.color.warning)
+                }
+                put(row().apply {
+                    put(text(getString(c.category.label),12,tint,true).apply {
+                        background = shape((tint and 0xffffff) or 0x18000000,6)
+                        setPadding(dp(6),0,dp(6),0)
+                    },20)
+                    put(single(c.number,15,gray).apply { setPadding(dp(8),0,0,0) },0,1f)
+                })
+            },58,1f)
+            line.put(icon(R.drawable.ic_call,getString(R.string.call_name,c.name)) { dial(c.dial(store.read()),c.name) })
+            page.put(line)
+            (line.layoutParams as LinearLayout.LayoutParams).topMargin = dp(5)
         }
     }
     private fun emptyState(image: Int, title: Int, help: Int) {
@@ -499,7 +493,6 @@ class MainActivity : Activity() {
             when {
                 item.name.isEmpty() -> name.error = getString(R.string.enter_name)
                 !item.validNumber() -> number.error = getString(R.string.invalid_number)
-                item.pinned && contacts.count { it.pinned && it.id != item.id } >= 3 -> toast(getString(R.string.pin_full))
                 else -> {
                     if (c == null) contacts.add(item) else contacts[contacts.indexOf(c)] = item
                     dialog.dismiss()
@@ -611,19 +604,27 @@ class MainActivity : Activity() {
         val result = text("",14,gray)
         if (server) {
             val nickname = form.field(getString(R.string.nickname),s.nickname)
-            val host = form.field(getString(R.string.server),s.host,InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
-            val port = form.field(getString(R.string.port),s.port,InputType.TYPE_CLASS_NUMBER)
+            val uri = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            val host = form.field(getString(R.string.server),s.primary.input,uri)
+            val backup = form.field(getString(R.string.backup),s.backup?.input.orEmpty(),uri)
+            form.put(text(getString(R.string.address_help),13,gray))
             val user = form.field(getString(R.string.account),s.user)
             val password = form.field(getString(R.string.password),s.password,InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
             password.isSaveEnabled = false
             password.transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
             password.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-            read = { s.copy(nickname=nickname.value(),host=host.value(),port=port.value(),user=user.value(),password=password.text.toString()) }
-            listOf(host,port,user,password).forEach { field ->
+            read = {
+                val primary = Endpoint.parse(host.value())
+                s.copy(nickname=nickname.value(),host=primary.host,port=primary.port,
+                    backup=backup.value().takeIf { it.isNotEmpty() }?.let(Endpoint::parse),
+                    user=user.value(),password=password.text.toString())
+            }
+            listOf(host,backup,user,password).forEach { field ->
                 field.addTextChangedListener(object: android.text.TextWatcher {
                     override fun beforeTextChanged(t: CharSequence?,start: Int,count: Int,after: Int) {}
                     override fun onTextChanged(t: CharSequence?,start: Int,before: Int,count: Int) {}
                     override fun afterTextChanged(t: android.text.Editable?) {
+                        if (testing != null) session.close()
                         testing = null
                         result.text = getString(R.string.changed)
                         result.setTextColor(gray)
@@ -674,15 +675,15 @@ class MainActivity : Activity() {
     private fun stopPlayer() {
         progressTick?.let { root.removeCallbacks(it) }
         progressTick = null
-        playbackPanel?.let { root.removeView(it) }
+        playbackPanel?.let { (it.parent as? ViewGroup)?.removeView(it) }
         playbackPanel = null
         player?.release()
         player = null
         playing?.let { playTag(it,false) }
         playing = null
     }
-    private var playing: TextView? = null
-    private fun play(e: Entry, control: TextView) {
+    private var playing: ImageButton? = null
+    private fun play(e: Entry, control: ImageButton, form: LinearLayout) {
         val stop = playing == control
         stopPlayer()
         if (stop) return
@@ -703,14 +704,14 @@ class MainActivity : Activity() {
             media.setOnPreparedListener {
                 if (it == player) runCatching {
                     it.start()
-                    playbackControls(it)
+                    playbackControls(it,form)
                 }.onFailure { failed() }
             }
             media.prepareAsync()
         }.onFailure { failed() }
     }
 
-    private fun playbackControls(media: android.media.MediaPlayer) {
+    private fun playbackControls(media: android.media.MediaPlayer, form: LinearLayout) {
         val panel = column().apply { background = shape(surface) }
         val duration = media.duration.coerceAtLeast(1)
         fun time(ms: Int) = android.text.format.DateUtils.formatElapsedTime(ms / 1000L)
@@ -784,10 +785,10 @@ class MainActivity : Activity() {
         speed.setPadding(dp(4),0,dp(4),0)
         speed.contentDescription = getString(R.string.speed,speed.text)
         controls.put(speed)
-        controls.put(icon(R.drawable.ic_stop,getString(R.string.stop_play)) { stopPlayer() })
         panel.put(controls)
         playbackPanel = panel
-        root.addView(panel,1,LinearLayout.LayoutParams(-1,-2))
+        form.put(panel)
+        panel.post { panel.requestRectangleOnScreen(android.graphics.Rect(0,0,panel.width,panel.height)) }
         tick.run()
     }
 
@@ -803,7 +804,6 @@ class MainActivity : Activity() {
         if (entries.isEmpty()) emptyState(R.drawable.ic_history,R.string.history_empty_title,R.string.empty_history)
         val stacked = resources.configuration.fontScale >= 1.3f || resources.configuration.screenWidthDp < 350
         val format = java.text.SimpleDateFormat(if (stacked) "MM/dd\nHH:mm" else "MM/dd  HH:mm",java.util.Locale.getDefault())
-        var collapse: (() -> Unit)? = null
         for (entry in entries) {
             var e = entry
             val recorded = history.file(e).length() > 44
@@ -851,57 +851,39 @@ class MainActivity : Activity() {
             line.put(date)
             card.put(line)
             card.setOnClickListener {
-                val wasOpen = expandedEntry == e.id
-                collapse?.invoke()
-                if (wasOpen) return@setOnClickListener
-                expandedEntry = e.id
-                date.visibility = View.GONE
-                star.visibility = View.GONE
-                preview.text = ""
-                val form = column()
-                val actions = row()
-                headline.put(actions,48)
-                card.put(form)
-                val note = entryNote(form,e,title,recorded)
-                form.post { form.requestRectangleOnScreen(android.graphics.Rect(0,0,form.width,form.height)) }
-                collapse = {
-                    if (note.hasFocus()) window.insetsController?.hide(WindowInsets.Type.ime())
-                    stopPlayer()
-                    card.removeView(form)
-                    headline.removeView(actions)
-                    date.visibility = View.VISIBLE
+                entryDialog(e,title,status,recorded) { updated ->
+                    e = updated
                     star.visibility = if (e.favorite) View.VISIBLE else View.GONE
                     preview.text = e.note
-                    expandedEntry = null
-                    collapse = null
                 }
-                fun favoriteIcon(v: ImageButton) {
-                    v.setImageResource(if (e.favorite) R.drawable.ic_starred else R.drawable.ic_star)
-                    v.setColorFilter(if (e.favorite) getColor(R.color.warning) else gray)
-                    v.isSelected = e.favorite
-                    v.contentDescription = getString(if (e.favorite) R.string.unfavorite else R.string.keep)
-                    v.tooltipText = v.contentDescription
-                }
-                actions.put(icon(R.drawable.ic_star,getString(R.string.favorite)) {
-                    e = e.copy(favorite=!e.favorite)
-                    history.save(e)
-                    favoriteIcon(it)
-                }.also { favoriteIcon(it) })
-                actions.put(icon(R.drawable.ic_trash,getString(R.string.remove_entry),danger) { remove(e,false) })
-                actions.put(icon(R.drawable.ic_save,getString(R.string.save)) {
-                    e = e.copy(note=note.value().replace(Regex("[\\r\\n]+")," "))
-                    history.save(e)
-                    collapse?.invoke()
-                })
             }
             page.put(View(this),5)
             page.put(card)
         }
     }
 
-    private fun entryNote(form: LinearLayout, e: Entry, title: String, recorded: Boolean): EditText {
+    private fun entryDialog(entry: Entry, title: String, status: String, recorded: Boolean, changed: (Entry) -> Unit) {
+        var e = entry
+        val form = column().apply { setPadding(dp(18),dp(12),dp(18),dp(12)) }
+        val header = row()
+        header.put(text(title,20,ink,true),48,1f)
+        fun favoriteIcon(v: ImageButton) {
+            v.setImageResource(if (e.favorite) R.drawable.ic_starred else R.drawable.ic_star)
+            v.setColorFilter(if (e.favorite) getColor(R.color.warning) else gray)
+            v.isSelected = e.favorite
+            v.contentDescription = getString(if (e.favorite) R.string.unfavorite else R.string.keep)
+            v.tooltipText = v.contentDescription
+        }
+        header.put(icon(R.drawable.ic_star,getString(R.string.favorite)) {
+            e = e.copy(favorite=!e.favorite)
+            history.save(e)
+            favoriteIcon(it)
+            changed(e)
+        }.also { favoriteIcon(it) })
+        form.put(header)
+        if (title != e.number) form.put(text(e.number,16,ink))
         val date = java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm",java.util.Locale.getDefault()).format(java.util.Date(e.time))
-        form.put(text("$date  ·  ${e.number}",14,gray))
+        form.put(text("$date  ·  $status",14,gray),32)
         val line = row()
         val label = getString(R.string.note)
         line.put(text(label,14,gray).apply { setPadding(0,0,dp(8),0) },48)
@@ -915,49 +897,41 @@ class MainActivity : Activity() {
         }
         line.put(note,48,1f)
         form.put(line)
+        val dialog = AlertDialog.Builder(this)
+            .setView(ScrollView(this).apply { addView(form) })
+            .setPositiveButton(R.string.close,null).create()
         val controls = row()
-        controls.cell(button(getString(R.string.call),mint,green,14) { dial(e.number,title) }.apply {
-            actionIcon(R.drawable.ic_call)
-            contentDescription = getString(R.string.call_back,e.number)
+        controls.cell(icon(R.drawable.ic_call,getString(R.string.call_back,e.number)) {
+            dialog.dismiss()
+            dial(e.number,title)
         },48)
-        form.put(controls)
         if (recorded) {
-            controls.cell(button("",mint,green,14) { play(e,it) }.also { playTag(it,false) },48)
-            val buttons = row()
-            buttons.cell(button(getString(R.string.share),mint,green,14) {
+            controls.cell(icon(R.drawable.ic_play,getString(R.string.play)) { play(e,it,form) },48)
+            controls.cell(icon(R.drawable.ic_share,getString(R.string.share)) {
                 stopPlayer()
                 runCatching { startActivity(RecordingProvider.share(this,e.id)) }
                     .onFailure { toast(getString(R.string.share_failed)) }
             },48)
-            buttons.cell(button(getString(R.string.remove_audio),surface,danger,14) {
-                remove(e,true)
-            },48)
-            form.put(buttons)
         }
-        return note
+        form.put(controls)
+        dialog.setOnDismissListener {
+            if (historyDialog === dialog) historyDialog = null
+            stopPlayer()
+            val value = note.value().replace(Regex("[\\r\\n]+")," ")
+            if (value != e.note) {
+                e = e.copy(note=value)
+                history.save(e)
+                changed(e)
+            }
+        }
+        historyDialog = dialog
+        dialog.show()
     }
 
-    private fun TextView.actionIcon(image: Int) {
-        val graphic = getDrawable(image)!!.mutate()
-        graphic.setTint(green)
-        graphic.setBounds(0,0,dp(15),dp(15))
-        setCompoundDrawables(graphic,null,null,null)
-        compoundDrawablePadding = dp(3)
-    }
-
-    private fun playTag(tag: TextView, active: Boolean) {
-        tag.actionIcon(if (active) R.drawable.ic_stop else R.drawable.ic_play)
-        tag.text = getString(if (active) R.string.stop_play else R.string.play)
-    }
-
-    private fun remove(e: Entry, audioOnly: Boolean) {
-        AlertDialog.Builder(this).setMessage(if (audioOnly) getString(R.string.confirm_audio) else getString(R.string.confirm_entry))
-            .setNegativeButton(getString(R.string.cancel),null).setPositiveButton(getString(R.string.delete)) { _,_ ->
-                stopPlayer()
-                val ok = if (audioOnly) history.deleteAudio(e) else history.delete(e)
-                if (!ok) toast(getString(R.string.delete_failed))
-                show(2)
-            }.show()
+    private fun playTag(tag: ImageButton, active: Boolean) {
+        tag.setImageResource(if (active) R.drawable.ic_stop else R.drawable.ic_play)
+        tag.contentDescription = getString(if (active) R.string.stop_play else R.string.play)
+        tag.tooltipText = tag.contentDescription
     }
 
     private var routeChanged: (() -> Unit)? = null
@@ -1088,7 +1062,7 @@ class MainActivity : Activity() {
             failed = audio.length() <= 44
             history.finishCapture(audio) { ok ->
                 if (ok) runOnUiThread {
-                    if (!isDestroyed && tab == 2 && expandedEntry == null && phone == null && player == null) show(2)
+                    if (!isDestroyed && tab == 2 && historyDialog == null && phone == null && player == null) show(2)
                 } else runOnUiThread {
                     if (!isDestroyed) toast(getString(R.string.aac_failed))
                 }

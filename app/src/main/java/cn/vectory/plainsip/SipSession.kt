@@ -14,7 +14,31 @@ class SipSession(private val context: Context, val changed: (Registration,String
     private var engine: Core? = null
     private var current: Settings? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val timeout = Runnable { update(Registration.TIMEOUT,networkHelp()) }
+    private var active: Endpoint? = null
+    val onBackup get() = active != null && active != current?.primary
+    private var state = Registration.IDLE
+    private var waitingCall: ((Core?,String) -> Unit)? = null
+    private val timeout = Runnable { failed(0,Registration.TIMEOUT) }
+
+    // Stop the old core outside its callback. Never move an INVITE or a live call.
+    private fun failed(code: Int, failureState: Registration = Registration.FAILED) {
+        val settings = current ?: return
+        val core = engine ?: return
+        val backup = settings.backup
+        if (backup != null && active == settings.primary && backup != active &&
+            connectionFailure(code) && core.callsNb == 0) {
+            handler.removeCallbacks(timeout)
+            state = Registration.WAITING
+            handler.post {
+                if (core != engine || state != Registration.WAITING || core.callsNb != 0) return@post
+                try {
+                    start(settings,backup)
+                } catch (_: Exception) {
+                    // start() has already reported the failure and released the core.
+                }
+            }
+        } else update(failureState,failure(code))
+    }
 
     private fun networkHelp(): String {
         val needsAccess = android.os.Build.VERSION.SDK_INT >= 37 &&
@@ -24,7 +48,7 @@ class SipSession(private val context: Context, val changed: (Registration,String
     }
 
     private fun failure(code: Int): String {
-        if (code == 0) return networkHelp()
+        if (code <= 0) return networkHelp()
         if (code in listOf(401,403,407)) return context.getString(R.string.check_auth,code)
         val hint = when (code) {
             404 -> context.getString(R.string.unknown_account)
@@ -37,22 +61,50 @@ class SipSession(private val context: Context, val changed: (Registration,String
     }
 
     private fun update(state: Registration, detail: String = "") {
-        handler.removeCallbacks(timeout)
-        if (state == Registration.WAITING) handler.postDelayed(timeout,10000)
-        changed(state, detail)
+        if (state != Registration.WAITING) handler.removeCallbacks(timeout)
+        else if (this.state != Registration.WAITING) handler.postDelayed(timeout,10000)
+        this.state = state
+        val info = if (onBackup) context.getString(R.string.via_backup) else ""
+        changed(state,listOf(info,detail).filter { it.isNotEmpty() }.joinToString(" · "))
+        if (state != Registration.WAITING && state != Registration.IDLE) deliverCall()
     }
 
     fun connect(s: Settings, refresh: Boolean = false): Core {
         engine?.let {
             if (current?.sameServer(s) == true && !refresh) return it
         }
-        close()
+        return start(s,s.primary)
+    }
+
+    fun prepareCall(s: Settings, ready: (Core?,String) -> Unit) {
+        val core = connect(s)
+        // Preserve immediate dialing for a single address. With two, wait for registration
+        // so a cold widget launch cannot send an INVITE to the wrong address.
+        if (s.backup == null) {
+            ready(core,s.primary.address)
+            return
+        }
+        waitingCall = ready
+        if (state != Registration.WAITING) deliverCall()
+    }
+
+    private fun deliverCall() {
+        val ready = waitingCall ?: return
+        waitingCall = null
+        ready(engine.takeIf { state == Registration.READY },active?.address.orEmpty())
+    }
+
+    fun cancelPendingCall() { waitingCall = null }
+
+    private fun start(s: Settings, endpoint: Endpoint): Core {
+        stopCore()
+        current = s
+        active = endpoint
         update(Registration.WAITING)
         try {
             val factory = Factory.instance()
             val core = factory.createCoreWithConfig(factory.createConfigFromString(""), context.applicationContext)
             engine = core
-            current = s
             core.isDatabaseEnabled = false
             core.isPushNotificationEnabled = false
             core.isVideoCaptureEnabled = false
@@ -63,9 +115,9 @@ class SipSession(private val context: Context, val changed: (Registration,String
                 tcpPort = 0
                 tlsPort = 0
             })
-            val remote = "${s.host}:${s.port}"
+            val remote = endpoint.address
             if (s.password.isNotEmpty()) {
-                core.addAuthInfo(factory.createAuthInfo(s.user,null,s.password,null,null,s.host))
+                core.addAuthInfo(factory.createAuthInfo(s.user,null,s.password,null,null,endpoint.host))
             }
             val params = core.createAccountParams()
             check(params.setIdentityAddress(factory.createAddress("sip:${s.user}@$remote")!!) == 0)
@@ -81,7 +133,7 @@ class SipSession(private val context: Context, val changed: (Registration,String
             core.audioPayloadTypes.forEach { it.enable(it.mimeType in listOf("PCMU","PCMA")) }
             return core
         } catch (e: Exception) {
-            close()
+            stopCore()
             update(Registration.FAILED,context.getString(R.string.check_server))
             throw e
         }
@@ -92,7 +144,7 @@ class SipSession(private val context: Context, val changed: (Registration,String
         when (state) {
             RegistrationState.Ok -> update(Registration.READY)
             RegistrationState.Progress, RegistrationState.Refreshing -> update(Registration.WAITING)
-            RegistrationState.Failed -> update(Registration.FAILED,failure(account.errorInfo.protocolCode))
+            RegistrationState.Failed -> failed(account.errorInfo.protocolCode)
             else -> update(Registration.IDLE)
         }
     }
@@ -106,9 +158,16 @@ class SipSession(private val context: Context, val changed: (Registration,String
     }
 
     fun close() {
+        cancelPendingCall()
+        stopCore()
+    }
+
+    private fun stopCore() {
+        handler.removeCallbacks(timeout)
+        current = null
+        active = null
         val core = engine ?: return
         engine = null
-        current = null
         core.removeListener(this)
         core.defaultAccount?.let { account ->
             val params = account.params.clone()

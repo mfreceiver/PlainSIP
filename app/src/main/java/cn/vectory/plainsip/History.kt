@@ -113,16 +113,6 @@ class History(context: Context) {
             temp.delete()
         }
     }
-    @Synchronized fun deleteAudio(e: Entry): Boolean {
-        val raw = wav(e)
-        val encoded = File(folder,"${e.id}.m4a")
-        return (!raw.exists() || raw.delete()) && (!encoded.exists() || encoded.delete())
-    }
-    fun delete(e: Entry): Boolean {
-        if (!deleteAudio(e)) return false
-        prefs.edit { remove(e.id) }
-        return true
-    }
 }
 
 // Zero disables that limit. Favorites count toward usage but are never eviction candidates.

@@ -8,6 +8,7 @@
     <color name="secondary">#566B70</color>
     <color name="danger">#B93949</color>
     <color name="warning">#986000</color>
+    <color name="internal_tag">#255DA6</color>
     <color name="interrupted">#944096</color>
     <color name="widget_bg">#006F62</color>
 </resources>

@@ -15,18 +15,36 @@ data class Contact(val name: String, val category: Category, val number: String,
     fun validNumber() = number.matches(Regex(if (category == Category.DIRECT) "[0-9*#]{1,20}" else "[0-9]{1,20}"))
 }
 
+data class Endpoint(val host: String, val port: String) {
+    val address get() = "$host:$port"
+    val input get() = if (port == "5060") host else address
+    fun error(): Int? = when {
+        !host.matches(Regex("[A-Za-z0-9][A-Za-z0-9.-]*")) -> R.string.invalid_host
+        !port.matches(Regex("[0-9]{1,5}")) || port.toIntOrNull() !in 1..65535 -> R.string.invalid_port
+        else -> null
+    }
+    companion object {
+        fun parse(input: String) = Endpoint(input.substringBefore(':'),input.substringAfter(':',"5060"))
+    }
+}
+
+internal fun connectionFailure(code: Int) = code <= 0 || code == 408 || code == 504
+
 data class Settings(val host: String, val port: String, val user: String,
                     val local: String, val externalLine: String,
                     val nickname: String = "", val password: String = "",
-                    val cityPrefix: String = "99") {
+                    val cityPrefix: String = "99", val backup: Endpoint? = null) {
+    val primary get() = Endpoint(host,port)
     val serverLabel get() = nickname.ifBlank { host }
-    fun sameServer(other: Settings) = host == other.host && port == other.port && user == other.user && password == other.password
+    fun sameServer(other: Settings) = primary == other.primary && backup == other.backup && user == other.user && password == other.password
     override fun toString() = "Settings(redacted)"
-    fun error(server: Boolean = true): Int? = when {
-        server && !host.matches(Regex("[A-Za-z0-9][A-Za-z0-9.-]*")) -> R.string.invalid_host
-        server && port.toIntOrNull() !in 1..65535 -> R.string.invalid_port
-        server && !user.matches(Regex("[a-zA-Z0-9_.-]+")) -> R.string.invalid_account
-        listOf(local,externalLine,cityPrefix).any { !it.matches(Regex("[0-9*#]{0,10}")) } -> R.string.invalid_prefix
-        else -> null
+    fun error(server: Boolean = true): Int? {
+        if (server) {
+            primary.error()?.let { return it }
+            if (backup?.error() != null) return R.string.invalid_backup
+            if (!user.matches(Regex("[a-zA-Z0-9_.-]+"))) return R.string.invalid_account
+        }
+        if (listOf(local,externalLine,cityPrefix).any { !it.matches(Regex("[0-9*#]{0,10}")) }) return R.string.invalid_prefix
+        return null
     }
 }

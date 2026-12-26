@@ -14,7 +14,7 @@
     <string name="enter_number">Enter a number</string>
     <string name="add_contact">Add contact</string>
     <string name="empty_contacts">No contacts yet</string>
-    <string name="contact_help">Tap + to add a contact. For pickup, select Direct and add it to favorites.</string>
+    <string name="contact_help">Tap + to add a contact. For pickup, choose Direct.</string>
     <string name="call_name">Call %1$s</string>
     <string name="direct">Direct</string>
     <string name="internal">Internal</string>
@@ -29,12 +29,11 @@
     <string name="category">Category</string>
     <string name="number">Number</string>
     <string name="direct_help">Direct numbers can include * and # for pickup.</string>
-    <string name="pin">Add to dial pad favorites (up to 3)</string>
+    <string name="pin">Favorite</string>
     <string name="edit_contact">Edit contact</string>
     <string name="save">Save</string>
     <string name="enter_name">Enter a name</string>
     <string name="invalid_number">Enter 1–20 digits. Only direct numbers allow * and #.</string>
-    <string name="pin_full">Remove a favorite first</string>
     <string name="sip_server">SIP server</string>
     <string name="rules">Contact prefixes</string>
     <string name="auto_record">Auto recording</string>
@@ -49,16 +48,15 @@
     <string name="cleanup_help">Saving applies cleanup immediately. Oldest recordings go first. Favorites count toward the limit but are kept. History and notes stay.</string>
     <string name="consent">Recordings stay on this device and may include ringback tones. Inform all parties and get consent first.</string>
     <string name="nickname">Nickname (optional)</string>
-    <string name="server">Server</string>
-    <string name="port">Port</string>
+    <string name="server">Primary server</string>
     <string name="account">SIP account</string>
     <string name="password">Password (optional)</string>
     <string name="changed">Settings changed. Test again.</string>
     <string name="test">Test connection</string>
-    <string name="test_help">This temporarily registers your account without calling. Re-enter your password after changing server, port or account.</string>
+    <string name="test_help">Test registration without calling. Re-enter your password after changing either address or your account.</string>
     <string name="internal_prefix">Internal prefix (blank for direct)</string>
     <string name="external_prefix">External prefix (blank for direct)</string>
-    <string name="rule_help">Prefixes apply only to contacts, favorites and widgets. On the dial pad enter the full number, including any prefix.</string>
+    <string name="rule_help">Prefixes apply only to contacts and widgets. Enter the full number on the dial pad.</string>
     <string name="resave_first">Re-save your SIP password first</string>
     <string name="save_failed">Cannot save settings. Check device keys and free space.</string>
     <string name="play_failed">Cannot play recording</string>
@@ -73,13 +71,8 @@
     <string name="keep">Favorite and keep recording</string>
     <string name="note">Note</string>
     <string name="note_hint">Add a one-line note</string>
-    <string name="remove_entry">Delete entry</string>
     <string name="share">Share recording</string>
     <string name="share_failed">Cannot share recording</string>
-    <string name="remove_audio">Delete audio</string>
-    <string name="confirm_audio">Delete only this recording?</string>
-    <string name="confirm_entry">Delete this entry and its recording?</string>
-    <string name="delete_failed">Could not delete</string>
     <string name="resave_password">Re-save your SIP password</string>
     <string name="calling">Calling</string>
     <string name="calling_progress">Calling…</string>
@@ -147,4 +140,9 @@
     <string name="category_external">External</string>
     <string name="city">Local</string>
     <string name="city_prefix">Local call prefix (blank for direct)</string>
+    <string name="backup">Backup server (optional)</string>
+    <string name="address_help">Enter host or host:port. Default port is 5060. If the primary is unreachable, the same account is used on the backup.</string>
+    <string name="invalid_backup">Check the backup host and port (1–65535)</string>
+    <string name="via_backup">Backup</string>
+    <string name="backup_ready">Online (backup)</string>
 </resources>

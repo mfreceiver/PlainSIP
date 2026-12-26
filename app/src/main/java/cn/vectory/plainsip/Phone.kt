@@ -23,14 +23,25 @@ class Phone(private val context: android.content.Context, private val session: S
     }
 
     fun dial(s: Settings, number: String) {
+        handler.postDelayed(timeout,35000)
+        try {
+            session.prepareCall(s) { core,remote ->
+                if (core == null) end(context.getString(R.string.dial_failed))
+                else if (!closing) invite(core,remote,number)
+            }
+        } catch (_: Exception) {
+            end(context.getString(R.string.dial_failed))
+        }
+    }
+
+    private fun invite(core: Core, remote: String, number: String) {
         try {
             val factory = Factory.instance()
-            val core = session.connect(s)
             engine = core
             core.addListener(this)
-            val remote = "${s.host}:${s.port}"
             val address = factory.createAddress("sip:$number@$remote;transport=udp")!!
-            handler.postDelayed(timeout, 35000)
+            handler.removeCallbacks(timeout)
+            handler.postDelayed(timeout,35000)
             val params = checkNotNull(core.createCallParams(null))
             if (recording != null) params.recordFile = recording.absolutePath
             call = checkNotNull(core.inviteAddressWithParams(address,params))
@@ -122,6 +133,7 @@ class Phone(private val context: android.content.Context, private val session: S
     fun end(reason: String? = null) {
         if (closing) return
         closing = true
+        session.cancelPendingCall()
         if (call?.state == Call.State.StreamsRunning) stopRecording()
         handler.removeCallbacks(timeout)
         // Never stop the native core from inside a call-state callback.

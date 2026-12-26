@@ -1,5 +1,11 @@
 # 0.8.1-dev · 未发布 / Unreleased
 
+- 主备地址支持主机或主机加端口，默认 UDP 5060。主地址连接失败后尝试备选地址。
+- 收藏联系人置顶，号码类别改为彩色标签。移除拨号盘收藏栏。
+- 记录详情改用弹窗，关闭时保存备注。回拨、播放和分享改为一排图标，移除手动删除记录和录音的入口。
+- Support a backup address for the same SIP account. Both addresses default to UDP 5060.
+- Show favorites first in Contacts with colored category tags. Remove dial pad favorites.
+- History dialogs save notes on dismissal and group call, playback and sharing icons. Manual history and recording deletion is removed.
 - 本地发布脚本和应用内下载统一使用 `PlainSIP-X.Y.Z.apk`。
 - Release packaging and in-app downloads now use `PlainSIP-X.Y.Z.apk`.
 

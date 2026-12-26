@@ -50,7 +50,7 @@ class Store(private val context: Context) {
         return Settings(value("host"), value("port","5060"), value("user"),
             value("local"), value("externalLine"), value("nickname"),
             runCatching { password() }.getOrElse { unreadable = true; "" },
-            value("cityPrefix","99"))
+            value("cityPrefix","99"),value("backup").takeIf { it.isNotBlank() }?.let(Endpoint::parse))
     }
 
     fun save(s: Settings) {
@@ -61,6 +61,7 @@ class Store(private val context: Context) {
         }
         prefs.edit {
             putString("host",s.host).putString("port",s.port).putString("user",s.user)
+            putString("backup",s.backup?.input)
             putString("nickname",s.nickname).putString("secret",secret)
             putString("cityPrefix",s.cityPrefix).putString("local",s.local).putString("externalLine",s.externalLine)
         }
@@ -98,7 +99,6 @@ class Store(private val context: Context) {
     }
 
     fun saveContacts(rows: List<Contact>) {
-        require(rows.count { it.pinned } <= 3)
         val data = JSONArray()
         rows.forEach { data.put(JSONArray().put(it.name).put(it.category.name).put(it.number)
             .put(it.category == Category.DIRECT).put(it.pinned).put(it.id)) }

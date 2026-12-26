@@ -8,7 +8,14 @@ A small SIP phone for a single PBX account on a trusted network. It registers in
 
 **Upgrading from v0.6.0**  Enter the full number on the dial pad. Length-based prefixes have been removed. Existing pickup codes become favorite direct contacts. The interface follows the system language (English or Simplified Chinese).
 
-## Getting started
+## Development changes (0.8.1-dev)
+
+- Settings → SIP server accepts a primary and an optional backup address. Use an IPv4 address or hostname, optionally followed by a port, such as `pbx.example.org:5070`. The default is UDP 5060. A Tailscale IPv4 address for the same PBX works as a backup when the phone has access to that network.
+- Registration and connection tests try the backup with the same account on a connection failure or after about 10 seconds without a response. Authentication rejection does not trigger failover. Calls use the registered address. No call is automatically redialed. Reopen the app or tap the status to retry the primary.
+- Favorites move to the top of Contacts without a limit. Colored tags beside numbers show the category. The dial pad no longer displays favorites.
+- Tap a history entry to call back, favorite, play or share available audio. Closing the dialog saves notes. Manual deletion of entries and recordings is removed. Automatic recording cleanup remains available.
+
+## Getting started (v0.8.0)
 
 1. Tap **Set up SIP server**. Enter a host, port (UDP 5060 by default) and account. Nickname and password are optional. Test connection temporarily registers the account without dialing.
 2. Enter the entire number on the dial pad, including any required prefix. Swipe horizontally between tabs. Settings → Contact prefixes applies only to contacts, favorites and widgets. Internal and external prefixes default to blank. Local calls default to 99. Direct contacts never add a prefix.

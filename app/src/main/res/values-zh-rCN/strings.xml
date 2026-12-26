@@ -14,7 +14,7 @@
     <string name="enter_number">请输入号码</string>
     <string name="add_contact">添加联系人</string>
     <string name="empty_contacts">还没有联系人</string>
-    <string name="contact_help">点 ＋ 添加联系人。抢接可设为直拨并收藏到拨号盘。</string>
+    <string name="contact_help">点 ＋ 添加联系人。抢接可设为直拨。</string>
     <string name="call_name">拨打 %1$s</string>
     <string name="direct">直拨</string>
     <string name="internal">内部分机</string>
@@ -29,12 +29,11 @@
     <string name="category">类别</string>
     <string name="number">号码</string>
     <string name="direct_help">直拨支持 * 和 #，可用于抢接。</string>
-    <string name="pin">收藏到拨号盘（最多 3 人）</string>
+    <string name="pin">收藏联系人</string>
     <string name="edit_contact">编辑联系人</string>
     <string name="save">保存</string>
     <string name="enter_name">请输入名称</string>
     <string name="invalid_number">请输入 1–20 位号码，只有直拨可用 * 和 #</string>
-    <string name="pin_full">最多收藏 3 人，请先取消一位联系人的收藏</string>
     <string name="sip_server">SIP 服务器</string>
     <string name="rules">联系人前缀</string>
     <string name="auto_record">自动录音</string>
@@ -48,16 +47,15 @@
     <string name="cleanup_help">保存后立即清理。超出上限时先删最早的录音。收藏录音计入总量，但不会自动删除。通话记录和备注均保留。</string>
     <string name="consent">录音仅存本机，可能包含回铃音。请确认已获授权并告知通话双方。</string>
     <string name="nickname">昵称（可留空）</string>
-    <string name="server">服务器</string>
-    <string name="port">端口</string>
+    <string name="server">主服务器</string>
     <string name="account">SIP 账号</string>
     <string name="password">密码（可留空）</string>
     <string name="changed">配置已更改，请重新测试</string>
     <string name="test">测试连接</string>
-    <string name="test_help">测试会临时注册此账号，不拨号。更换地址、端口或账号后请重新输入密码。</string>
+    <string name="test_help">仅测试注册，不拨号。修改任一地址或账号后请重新输入密码。</string>
     <string name="internal_prefix">内部分机前缀（留空直拨）</string>
     <string name="external_prefix">外部分机前缀（留空直拨）</string>
-    <string name="rule_help">仅联系人、收藏栏和桌面组件使用这些前缀。拨号盘原样拨出，请自行输入完整号码。</string>
+    <string name="rule_help">仅通讯录和桌面组件使用这些前缀。拨号盘原样拨出，请自行输入完整号码。</string>
     <string name="resave_first">请先重新保存服务器密码</string>
     <string name="save_failed">无法保存设置，请检查设备密钥和存储空间</string>
     <string name="play_failed">录音无法播放</string>
@@ -72,13 +70,8 @@
     <string name="keep">收藏并保留录音</string>
     <string name="note">备注</string>
     <string name="note_hint">添加单行备注</string>
-    <string name="remove_entry">删除记录</string>
     <string name="share">分享录音</string>
     <string name="share_failed">无法分享录音</string>
-    <string name="remove_audio">删除录音</string>
-    <string name="confirm_audio">仅删除本次录音？</string>
-    <string name="confirm_entry">删除本次记录及录音？</string>
-    <string name="delete_failed">删除失败</string>
     <string name="resave_password">请重新保存服务器密码</string>
     <string name="calling">呼叫中</string>
     <string name="calling_progress">正在呼叫…</string>
@@ -146,4 +139,9 @@
     <string name="category_external">外部</string>
     <string name="city">市话</string>
     <string name="city_prefix">市话前缀（留空直拨）</string>
+    <string name="backup">备选服务器（可选）</string>
+    <string name="address_help">填写主机或主机:端口，默认 5060。主地址无法连接时，使用同一账号尝试备选地址。</string>
+    <string name="invalid_backup">请检查备选服务器地址和端口（1–65535）</string>
+    <string name="via_backup">备选服务器</string>
+    <string name="backup_ready">已注册（备选）</string>
 </resources>

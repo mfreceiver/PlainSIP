@@ -9,6 +9,5 @@
     <color name="danger">#FF9EA7</color>
     <color name="warning">#FFCF76</color>
     <color name="interrupted">#EEAEF1</color>
-    <color name="divider">#334648</color>
     <color name="widget_bg">#12483F</color>
 </resources>

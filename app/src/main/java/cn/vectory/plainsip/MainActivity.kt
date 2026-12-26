@@ -304,7 +304,11 @@ class MainActivity : Activity() {
         if (s.error() != null) {
             if (!compact) left.put(text(getString(R.string.welcome),15,gray))
             left.put(button(getString(R.string.setup),mint) { configure(true) },48)
-        } else left.put(single("${s.user}  ·  ${s.serverLabel}",14,gray),26)
+        } else {
+            left.put(single("${s.user}  ·  ${s.serverLabel}",14,gray).apply {
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            },26)
+        }
         if (!landscape) left.put(View(this),0,1f)
         val display = text("",34,ink,true).apply {
             gravity = Gravity.CENTER
@@ -371,18 +375,24 @@ class MainActivity : Activity() {
         setPadding(0,0,dp(4),0)
     }.also { addView(it,dp(20),dp(16)) }
 
+    private fun cardBackground() = RippleDrawable(ColorStateList.valueOf(0x20007063),shape(surface,14),null)
+
     private fun directory() {
         val header = row()
         header.put(text(getString(R.string.contacts),28,ink,true),60,1f)
-        header.put(icon(R.drawable.ic_plus,getString(R.string.add_contact),green,mint) { edit(null) })
+        header.put(icon(R.drawable.ic_plus,getString(R.string.add_contact)) { edit(null) })
         page.put(header)
         if (contacts.isEmpty()) emptyState(R.drawable.ic_contacts,R.string.empty_contacts,R.string.contact_help)
         for (category in Category.entries) {
             val group = contacts.filter { it.category == category }.sortedBy { it.name }
             if (group.isEmpty()) continue
             page.put(text(getString(category.label),15,green,true),48)
-            group.forEach { c ->
-                val line = row()
+            group.forEachIndexed { index,c ->
+                val line = row().apply {
+                    background = cardBackground()
+                    setPadding(dp(12),0,dp(6),0)
+                    setOnClickListener { detail(c) }
+                }
                 line.put(column().apply {
                     gravity = Gravity.CENTER_VERTICAL
                     put(row().apply {
@@ -390,11 +400,10 @@ class MainActivity : Activity() {
                         put(single(c.name,18,ink,true),0,1f)
                     })
                     put(text(c.number,15,gray).apply { includeFontPadding = false })
-                    setOnClickListener { detail(c) }
-                },54,1f)
-                line.put(icon(R.drawable.ic_call,getString(R.string.call_name,c.name),green,mint) { dial(c.dial(store.read()),c.name) })
+                },56,1f)
+                line.put(icon(R.drawable.ic_call,getString(R.string.call_name,c.name)) { dial(c.dial(store.read()),c.name) })
                 page.put(line)
-                page.put(View(this).apply { setBackgroundColor(getColor(R.color.divider)) },1)
+                if (index > 0) (line.layoutParams as LinearLayout.LayoutParams).topMargin = dp(5)
             }
         }
     }
@@ -809,7 +818,7 @@ class MainActivity : Activity() {
                 else getString(label)
             val card = column().apply {
                 setPadding(dp(10),dp(6),dp(10),dp(6))
-                background = RippleDrawable(ColorStateList.valueOf(0x20007063),shape(surface,14),null)
+                background = cardBackground()
             }
             val line = row()
             line.addView(ImageView(this).apply {

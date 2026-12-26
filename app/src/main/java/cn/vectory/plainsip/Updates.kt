@@ -83,8 +83,7 @@ internal class Updates(private val activity: Activity, private val available: ()
             active = op
         }
         dialog.setOnCancelListener { cancel() }
-        dialog.show()
-        LiquidGlass.styleDialog(dialog)
+        GlassDialogs.show(dialog, DialogMotion.STANDARD)
         val worker = thread(start = false) {
             val result = runCatching { work(op) }
             synchronized(lock) {
@@ -186,8 +185,7 @@ internal class Updates(private val activity: Activity, private val available: ()
                 dialog.setNegativeButton(R.string.cancel,null)
                     .setPositiveButton(R.string.download) { _,_ -> download(tag) }
             } else dialog.setPositiveButton(R.string.close,null)
-            val shown = dialog.show()
-            LiquidGlass.styleDialog(shown)
+            GlassDialogs.show(dialog.create(), if (newer && compatible) DialogMotion.STANDARD else DialogMotion.COMPACT)
         }
     }
 
@@ -219,8 +217,8 @@ internal class Updates(private val activity: Activity, private val available: ()
             } catch (e: Exception) { file.delete(); throw e }
         }) { file ->
             val dialog = AlertDialog.Builder(activity).setTitle("PlainSIP $tag").setMessage(R.string.verified)
-                .setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.install,null).show()
-            LiquidGlass.styleDialog(dialog)
+                .setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.install,null).create()
+            GlassDialogs.show(dialog, DialogMotion.STANDARD)
             synchronized(lock) { confirmation = dialog; confirmedFile = file }
             dialog.setOnDismissListener {
                 val cleanup = synchronized(lock) {

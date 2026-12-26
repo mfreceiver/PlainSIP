@@ -1,5 +1,6 @@
 package cn.vectory.plainsip
 
+import android.animation.Animator
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.NotificationManager
@@ -39,6 +40,10 @@ internal class ConnectionStatusDialog(
     private lateinit var failureCard: LinearLayout
     private lateinit var diagnostic: TextView
     private lateinit var dot: View
+    private var lastAnimatedState: Registration? = null
+    private var active = true
+    private var dotColor: Int? = null
+    private var dotAnimator: Animator? = null
     private val metricValues = mutableListOf<TextView>()
     private lateinit var reconnectButton: Button
     private var persistentSwitch: Switch? = null
@@ -68,7 +73,24 @@ internal class ConnectionStatusDialog(
             Registration.FAILED, Registration.TIMEOUT, Registration.OFFLINE -> R.color.danger
             else -> R.color.secondary
         }
-        dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(activity.getColor(color)) }
+        if (dotColor != color) {
+            dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(activity.getColor(color)) }
+            dotColor = color
+        }
+        if (active && lastAnimatedState != s.state) {
+            dotAnimator?.cancel(); dotAnimator = null
+            dot.animate().cancel()
+            dot.alpha = 1f; dot.scaleX = 1f; dot.scaleY = 1f
+            when (s.state) {
+                Registration.WAITING -> { dotAnimator = Motion.pulse(dot, 0.45f, 1f, 1600L) }
+                Registration.READY -> if (Motion.enabled()) {
+                    dot.scaleX = 1.15f; dot.scaleY = 1.15f
+                    dot.animate().scaleX(1f).scaleY(1f).setDuration(Motion.STATE).start()
+                }
+                else -> Unit
+            }
+            lastAnimatedState = s.state
+        }
         val role = when (s.activeEndpoint) {
             EndpointRole.PRIMARY -> activity.getString(R.string.connection_role_primary_short)
             EndpointRole.BACKUP -> activity.getString(R.string.connection_role_backup_short)
@@ -111,6 +133,8 @@ internal class ConnectionStatusDialog(
     fun show() {
         if (dialog?.isShowing == true) return
         metricValues.clear()
+        lastAnimatedState = null
+        dotColor = null
         val content = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(12)) }
         fun addCard(): LinearLayout = card().also {
             content.addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
@@ -174,15 +198,36 @@ internal class ConnectionStatusDialog(
         dialog = d
         d.setOnDismissListener {
             handler.removeCallbacks(tick)
+            dotAnimator?.cancel(); dotAnimator = null
+            dot.animate().cancel()
             unsubscribe?.invoke(); unsubscribe = null
             persistentSwitch = null
             dialog = null
         }
-        d.show()
+        GlassDialogs.show(d, DialogMotion.STANDARD)
         d.setCanceledOnTouchOutside(true)
-        LiquidGlass.styleDialog(d)
+        active = true
+        lastAnimatedState = null
         unsubscribe = SipRuntime.observe(activity) { snapshot = it; render() }
         handler.post(tick)
+    }
+    fun setActive(active: Boolean) {
+        this.active = active
+        if (dialog?.isShowing != true) return
+        handler.removeCallbacks(tick)
+        if (active) {
+            if (snapshot.state == Registration.WAITING) {
+                dotAnimator?.cancel()
+                dotAnimator = Motion.pulse(dot, 0.45f, 1f, 1600L)
+            }
+            lastAnimatedState = snapshot.state
+            render()
+            handler.post(tick)
+        } else {
+            dotAnimator?.cancel(); dotAnimator = null
+            dot.animate().cancel()
+            dot.alpha = 1f; dot.scaleX = 1f; dot.scaleY = 1f
+        }
     }
     fun dismiss() { dialog?.dismiss() }
 }

@@ -104,8 +104,7 @@ class WidgetSetup : Activity() {
             selected = rows[index].id
             chooseIcon()
         }
-        val shown = dialog.show()
-        LiquidGlass.styleDialog(shown)
+        GlassDialogs.show(dialog.create(), DialogMotion.STANDARD)
     }
 
     private fun chooseIcon() {
@@ -126,8 +125,8 @@ class WidgetSetup : Activity() {
                 picking = true
                 val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
                 runCatching { startActivityForResult(pick,1) }.onFailure { imageError() }
-            }.show()
-        LiquidGlass.styleDialog(dialog)
+            }.create()
+        GlassDialogs.show(dialog, DialogMotion.STANDARD)
         widgetIcons.forEachIndexed { index,(image,label) ->
             val button = ImageButton(this).apply {
                 background = LiquidGlass.ripple(this@WidgetSetup, GlassRole.KEY, 16f)
@@ -137,6 +136,7 @@ class WidgetSetup : Activity() {
                 tooltipText = contentDescription
                 setOnClickListener { dialog.dismiss(); complete(index) }
             }
+            Motion.attachPressScale(button, 0.985f)
             icons.addView(button,LinearLayout.LayoutParams((52*resources.displayMetrics.density).toInt(),(52*resources.displayMetrics.density).toInt()))
         }
     }

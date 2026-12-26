@@ -140,9 +140,9 @@ internal class PermissionCheck(private val activity: Activity) {
                 contentDescription = getString(R.string.perm_help_description, label)
                 background = LiquidGlass.ripple(activity, GlassRole.CARD, 18f)
                 setOnClickListener {
-                    AlertDialog.Builder(activity).setTitle(name).setMessage(help)
-                        .setPositiveButton(R.string.close, null).show()
-                        .also { LiquidGlass.styleDialog(it) }
+                    val helpDialog = AlertDialog.Builder(activity).setTitle(name).setMessage(help)
+                        .setPositiveButton(R.string.close, null).create()
+                    GlassDialogs.show(helpDialog, DialogMotion.COMPACT)
                 }
             }
             info.addView(ImageView(activity).apply {
@@ -178,13 +178,13 @@ internal class PermissionCheck(private val activity: Activity) {
                     })
                 }
             }
+            Motion.attachPressScale(row, 0.985f)
             list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         }
         val permissions = missing()
         if (permissions.isNotEmpty()) shownDialog.setButton(AlertDialog.BUTTON_NEUTRAL, getString(R.string.request_missing)) { _,_ ->
             requestPermissions(permissions.toTypedArray(),REVIEW)
         }
-        shownDialog.show()
-        LiquidGlass.styleDialog(shownDialog)
+        GlassDialogs.show(shownDialog, DialogMotion.STANDARD)
     }
 }

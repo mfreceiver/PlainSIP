@@ -2,14 +2,13 @@ package cn.vectory.plainsip
 
 import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import kotlin.math.abs
 
 /** Floating navigation; the caller binds this view to the scene's backdrop. */
 internal class GlassNavigation(context: Context, private val onSelect: (Int) -> Unit) : FrameLayout(context) {
@@ -38,7 +37,7 @@ internal class GlassNavigation(context: Context, private val onSelect: (Int) -> 
                 setImageResource(icons[index])
                 contentDescription = context.getString(labels[index])
                 tooltipText = contentDescription
-                background = null
+                background = LiquidGlass.ripple(context, GlassRole.FLOATING, 24f)
                 scaleType = android.widget.ImageView.ScaleType.CENTER
                 setOnClickListener { onSelect(index) }
             }
@@ -52,20 +51,21 @@ internal class GlassNavigation(context: Context, private val onSelect: (Int) -> 
     private fun updateColors() {
         buttons.forEachIndexed { index, button ->
             button.isSelected = index == selected
-            button.setColorFilter(context.getColor(if (index == selected) R.color.accent else R.color.secondary))
+            val weight = (1f - abs(position - index)).coerceIn(0f, 1f)
+            button.setColorFilter(LiquidGlass.colorBlend(context.getColor(R.color.secondary), context.getColor(R.color.accent), weight))
         }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        layoutIndicator()
+        val cell = w / 3f
+        indicator.layoutParams = (indicator.layoutParams as LayoutParams).apply { width = (cell - dp(12)).toInt().coerceAtLeast(1) }
+        updatePosition()
     }
 
-    private fun layoutIndicator() {
-        if (width == 0) return
-        val cell = width / 3f
-        indicator.layoutParams = (indicator.layoutParams as LayoutParams).apply { width = (cell - dp(12)).toInt().coerceAtLeast(1) }
-        indicator.translationX = cell * position + dp(6)
+    private fun updatePosition() {
+        indicator.translationX = width / 3f * position + dp(6)
+        updateColors()
     }
 
     fun select(index: Int, animate: Boolean) {
@@ -74,20 +74,26 @@ internal class GlassNavigation(context: Context, private val onSelect: (Int) -> 
         animator?.cancel()
         if (!animate || !ValueAnimator.areAnimatorsEnabled()) {
             position = selected.toFloat()
-            layoutIndicator()
+            updatePosition()
         } else {
             animator = ValueAnimator.ofFloat(position, selected.toFloat()).apply {
-                duration = 190
-                interpolator = DecelerateInterpolator()
-                addUpdateListener { position = it.animatedValue as Float; layoutIndicator() }
+                duration = Motion.PAGE
+                interpolator = Motion.standard
+                addUpdateListener { position = it.animatedValue as Float; updatePosition() }
                 start()
             }
         }
     }
 
+    override fun onDetachedFromWindow() {
+        animator?.cancel()
+        animator = null
+        super.onDetachedFromWindow()
+    }
+
     fun setPagePosition(position: Float) {
         animator?.cancel()
         this.position = position.coerceIn(0f, 2f)
-        layoutIndicator()
+        updatePosition()
     }
 }

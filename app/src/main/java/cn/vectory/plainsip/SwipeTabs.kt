@@ -26,8 +26,8 @@ internal class SwipeTabs(context: Context) : LinearLayout(context) {
 
     init { orientation = VERTICAL }
 
-    private fun reset() {
-        if (dragging) { dragging = false; settled() }
+    private fun reset(notifySettled: Boolean = true) {
+        if (dragging) { dragging = false; if (notifySettled) settled() }
         tracking = false
         velocity?.recycle()
         velocity = null
@@ -83,10 +83,13 @@ internal class SwipeTabs(context: Context) : LinearLayout(context) {
                 val vy = velocity?.yVelocity ?: 0f
                 val flick = abs(dx) > slop && abs(vx) >= minFling && abs(vx) > abs(vy) * 1.5f && dx * vx > 0
                 val delta = if (dx < 0) 1 else -1
-                if (tracking && abs(dx) > dy * 1.5f && (abs(dx) >= threshold || flick) && canSwipe(delta))
+                if (tracking && abs(dx) > dy * 1.5f && (abs(dx) >= threshold || flick) && canSwipe(delta)) {
                     switch(delta)
-                else if (tracking && abs(dx) < slop && dy < slop) performClick()
-                reset()
+                    reset(notifySettled = false)
+                } else {
+                    if (tracking && abs(dx) < slop && dy < slop) performClick()
+                    reset(notifySettled = true)
+                }
             }
             MotionEvent.ACTION_MOVE -> {
                 velocity?.addMovement(event)

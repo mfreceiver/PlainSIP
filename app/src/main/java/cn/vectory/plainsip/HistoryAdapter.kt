@@ -14,22 +14,38 @@ internal class HistoryAdapter(private val context: Context, private val scroll: 
     private val rows = mutableMapOf<String, LinearLayout>()
     private val recording = mutableMapOf<String, Boolean>()
     private var entries = emptyList<Entry>()
+    private var hasLoaded = false
     private fun dp(v: Int) = (v * context.resources.displayMetrics.density + .5f).toInt()
     private fun text(size: Float) = TextView(context).apply { textSize = size; setTextColor(context.getColor(R.color.primary)) }
-    fun submit(items: List<Entry>, invalidateRecordings: Boolean = false) {
+    fun submit(items: List<Entry>, invalidateRecordings: Boolean = false) = submit(items, invalidateRecordings, false)
+    fun submit(items: List<Entry>, invalidateRecordings: Boolean, suppressFirstAnimation: Boolean) {
         if (invalidateRecordings) recording.clear()
         val oldEntries = entries.associateBy { it.id }
+        val firstLoad = !hasLoaded && items.isNotEmpty() && !suppressFirstAnimation
+        val prepended = hasLoaded && items.size == entries.size + 1 && entries.map { it.id } == items.drop(1).map { it.id }
+        if (items.isNotEmpty()) hasLoaded = true
         entries = items
         val ids = items.map { it.id }.toSet()
-        rows.keys.toList().filter { it !in ids }.forEach { id -> container.removeView(rows.remove(id)); recording.remove(id) }
+        rows.keys.toList().filter { it !in ids }.forEach { id ->
+            rows.remove(id)?.let { row -> row.animate().cancel(); row.translationY = 0f; row.alpha = 1f; container.removeView(row) }
+            recording.remove(id)
+        }
         items.forEachIndexed { index, entry ->
             val row = rows.getOrPut(entry.id) { LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12))
                 background = LiquidGlass.ripple(context, GlassRole.CARD, 22f)
+                Motion.attachPressScale(this, .985f)
             } }
             if (row.parent == null) container.addView(row, index, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             else if (container.indexOfChild(row) != index) { container.removeView(row); container.addView(row, index) }
             if (oldEntries[entry.id] != entry || row.childCount == 0 || invalidateRecordings) bind(row, entry)
+            if (Motion.enabled() && ((firstLoad && index < 5) || (prepended && index == 0))) {
+                row.animate().cancel()
+                row.alpha = 0f
+                row.translationY = if (firstLoad) dp(6).toFloat() else 0f
+                row.animate().alpha(1f).translationY(0f).setStartDelay(if (firstLoad) index * 24L else 0L)
+                    .setDuration(160L).setInterpolator(Motion.easeOut).withEndAction { row.alpha = 1f; row.translationY = 0f }.start()
+            }
         }
     }
     private fun bind(row: LinearLayout, entry: Entry) {
@@ -69,6 +85,9 @@ internal class HistoryAdapter(private val context: Context, private val scroll: 
         if (i < 0) return
         entries = entries.toMutableList().also { it[i] = updated }
         rows[updated.id]?.let { bind(it, updated) }
+    }
+    fun dispose() {
+        rows.values.forEach { it.animate().cancel(); it.alpha = 1f; it.translationY = 0f }
     }
     fun anchor(): Pair<String?, Int> {
         val y = scroll.scrollY

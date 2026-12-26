@@ -23,6 +23,12 @@ internal object LiquidGlass {
             background(context, role, radiusDp, accent), mask)
     }
 
+    fun colorBlend(from: Int, to: Int, fraction: Float): Int {
+        val f = fraction.coerceIn(0f, 1f)
+        fun channel(a: Int, b: Int) = (a + (b - a) * f).roundToInt().coerceIn(0, 255)
+        return Color.argb(channel(Color.alpha(from), Color.alpha(to)), channel(Color.red(from), Color.red(to)),
+            channel(Color.green(from), Color.green(to)), channel(Color.blue(from), Color.blue(to)))
+    }
     fun styleDialog(dialog: AlertDialog) = GlassDialogs.style(dialog)
     fun reduced(context: Context) = context.getSharedPreferences("phone", Context.MODE_PRIVATE).getBoolean("reducedGlass", false)
     fun setReduced(context: Context, value: Boolean) { context.getSharedPreferences("phone", Context.MODE_PRIVATE).edit().putBoolean("reducedGlass", value).apply() }
@@ -35,6 +41,8 @@ private class GlassDrawable(context: Context, private val role: GlassRole, radiu
     private val solid = LiquidGlass.reduced(context)
     private val base = if (role == GlassRole.CALL_CONTROL) Color.rgb(6, 36, 43) else context.getColor(R.color.glass_base)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private val path = Path()
     private var drawableAlpha = 255
     private var filter: ColorFilter? = null
     private val params = when (role) {
@@ -50,8 +58,8 @@ private class GlassDrawable(context: Context, private val role: GlassRole, radiu
     private fun alpha(color: Int, amount: Float) = (color and 0x00ffffff) or ((amount.coerceIn(0f,1f) * drawableAlpha).roundToInt() shl 24)
     override fun draw(canvas: Canvas) {
         if (bounds.isEmpty) return
-        val r = RectF(bounds)
-        val path = Path().apply { addRoundRect(r, radius, radius, Path.Direction.CW) }
+        val r = rect.apply { set(bounds) }
+        path.reset(); path.addRoundRect(r, radius, radius, Path.Direction.CW)
         val save = canvas.save(); canvas.clipPath(path)
         paint.colorFilter = filter; paint.shader = null
         paint.color = alpha(base, if (solid) .98f else params[0]); canvas.drawRect(r, paint)

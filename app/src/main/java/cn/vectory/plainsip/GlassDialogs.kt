@@ -5,9 +5,22 @@ import android.view.View
 import android.view.WindowManager
 import java.util.function.Consumer
 
+internal enum class DialogMotion { STANDARD, COMPACT, QUICK }
+
 internal object GlassDialogs {
-    fun style(dialog: AlertDialog) {
+    fun show(dialog: AlertDialog, motion: DialogMotion = DialogMotion.STANDARD): AlertDialog {
+        style(dialog, motion)
+        dialog.show()
+        return dialog
+    }
+
+    fun style(dialog: AlertDialog, motion: DialogMotion = DialogMotion.STANDARD) {
         val window = dialog.window ?: return
+        window.setWindowAnimations(when {
+            !Motion.enabled() -> R.style.GlassDialogNoAnim
+            motion == DialogMotion.STANDARD -> R.style.GlassDialogAnim
+            else -> R.style.GlassDialogQuickAnim
+        })
         val decor = window.decorView
         val manager = window.windowManager
         var listening = false

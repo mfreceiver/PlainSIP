@@ -39,13 +39,14 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
     val root: View get() = frame
     private val scroll = object : ScrollView(context) {
         override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            if (!isEnabled) return false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { historyTouchY = event.y; userDraggingHistory = false }
                 MotionEvent.ACTION_MOVE -> {
                     if (kotlin.math.abs(event.y - historyTouchY) > ViewConfiguration.get(context).scaledTouchSlop) {
                         userDraggingHistory = true
                     }
-                    if (userDraggingHistory && state.digits.isEmpty() && !state.collapsed) setCollapsed(true)
+                    if (userDraggingHistory && state.digits.isEmpty() && !state.collapsed) setCollapsedFromScroll()
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> userDraggingHistory = false
             }
@@ -55,7 +56,7 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
             if (event.actionMasked == MotionEvent.ACTION_SCROLL &&
                 event.getAxisValue(MotionEvent.AXIS_VSCROLL) != 0f &&
                 state.digits.isEmpty() && !state.collapsed) {
-                setCollapsed(true)
+                setCollapsedFromScroll()
             }
             return super.onGenericMotionEvent(event)
         }
@@ -70,6 +71,8 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
     private val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val sheet = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)); isClickable = true; elevation = dp(8).toFloat() }
     private val sheetScroll = object : ScrollView(context) {
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+            if (targetCollapsed) false else super.dispatchTouchEvent(event)
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val reserve = if (state.digits.isNotEmpty()) dp(96) else dp(8)
             val available = if (frame.height > 0) (frame.height - bottomInset - reserve).coerceAtLeast(0)
@@ -79,7 +82,10 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
     }.apply { isVerticalScrollBarEnabled = false; clipToPadding = false; addView(sheet) }
     private val display = label(28f)
     private val searchContent = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(18), dp(16), 0) }
-    private val searchScroll = ScrollView(context).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; clipToPadding = false; addView(searchContent) }
+    private val searchScroll = object : ScrollView(context) {
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+            if (!isEnabled) false else super.dispatchTouchEvent(event)
+    }.apply { isFillViewport = true; isVerticalScrollBarEnabled = false; clipToPadding = false; addView(searchContent) }
     private val call = ImageView(context)
     private val delete = ImageView(context)
     private val keyViews = mutableListOf<View>()
@@ -87,6 +93,13 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
     private val adapter = HistoryAdapter(context, scroll, list, history) { entry -> actions.openEntry(entry) { adapterUpdate(it) } }
     private var state = CallsState()
     private var bottomInset = 0
+    private val motion = DialpadMotion()
+    private var targetCollapsed = false
+    private var sheetAnimating = false
+    private var lastRegistration: Registration? = null
+    private var active = true
+    private var currentMatchIds = setOf<String>()
+    private val searchRows = mutableMapOf<String, LinearLayout>()
     private var boundSheet = false
     private var invalidationPosted = false
     private var disposed = false
@@ -95,6 +108,8 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
     private var initialBind = true
     private var pendingAnchor: Pair<String?, Int>? = null
     private val saveScroll = Runnable { saveAnchor() }
+    private val invalidateTask = Runnable { invalidationPosted = false; if (!disposed) scene.invalidateBackdrop() }
+    private val sheetLayoutTask = Runnable { if (!disposed) { updatePanelHeight(); updatePadding(); invalidate() } }
     private fun liveAnchor(): Pair<String?, Int> {
         val pending = pendingAnchor
         return if (pending != null || scroll.visibility != View.VISIBLE || scroll.height <= 0)
@@ -109,9 +124,9 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
     private fun label(size: Float) = TextView(context).apply { textSize = size; setTextColor(context.getColor(R.color.primary)); gravity = Gravity.CENTER_VERTICAL }
     private fun adapterUpdate(entry: Entry) { adapter.updateEntry(entry); invalidate() }
     private fun invalidate() {
-        if (invalidationPosted || disposed) return
+        if (invalidationPosted || disposed || sheetAnimating) return
         invalidationPosted = true
-        frame.postOnAnimation { invalidationPosted = false; if (!disposed) scene.invalidateBackdrop() }
+        frame.postOnAnimation(invalidateTask)
     }
     init {
         frame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
@@ -157,16 +172,8 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
                 val key = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                     background = LiquidGlass.ripple(context, GlassRole.KEY, 34f); contentDescription = digit
-                    setOnClickListener { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); appendKey(digit) }
-                    setOnTouchListener { view, event ->
-                        if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
-                            when (event.actionMasked) {
-                                MotionEvent.ACTION_DOWN -> view.animate().scaleX(.94f).scaleY(.94f).setDuration(90).start()
-                                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
-                            }
-                        }
-                        false
-                    }
+                    setOnClickListener { appendKey(digit) }
+                    Motion.attachPressScale(this, 0.94f, HapticFeedbackConstants.VIRTUAL_KEY)
                 }
                 key.addView(label(26f).apply { text = digit; gravity = Gravity.CENTER; includeFontPadding = false })
                 if (sub.isNotEmpty()) key.addView(label(9f).apply { text = sub; gravity = Gravity.CENTER; includeFontPadding = false; letterSpacing = .08f; alpha = .75f; setTextColor(context.getColor(R.color.secondary)) })
@@ -199,12 +206,15 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
         frame.addView(sheetScroll, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = dp(16); rightMargin = dp(16) })
     }
     fun bind(state: CallsState, settings: Settings, contacts: List<Contact>, registration: RegistrationSnapshot) {
+        motion.cancelSheet()
         this.state = state.copy(digits = state.digits.filter { it in '0'..'9' || it == '*' || it == '#' })
         subtitle.text = listOf(settings.user, settings.serverLabel).filter { it.isNotBlank() }.joinToString(" · ")
         setup.visibility = if (settings.error() != null) View.VISIBLE else View.GONE
         matcher.rebuild(contacts, settings)
         updateRegistration(registration)
         refreshHistory()
+        targetCollapsed = this.state.collapsed
+        applySheetState()
         render()
         if (initialBind) {
             initialBind = false
@@ -225,6 +235,10 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
         }
     }
     fun updateRegistration(snapshot: RegistrationSnapshot) {
+        if (lastRegistration != snapshot.state) {
+            lastRegistration = snapshot.state
+            if (active) motion.registration(registrationDot, snapshot.state)
+        }
         registrationLabel.setText(if (snapshot.state == Registration.READY && snapshot.onBackup) R.string.backup_ready else snapshot.state.label)
         val color = when (snapshot.state) { Registration.READY -> R.color.accent; Registration.WAITING, Registration.IDLE -> R.color.secondary; else -> R.color.danger }
         registrationDot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(context.getColor(color)) }
@@ -232,41 +246,75 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
     }
     fun setBottomInset(px: Int) { bottomInset = px.coerceAtLeast(0); (sheetScroll.layoutParams as FrameLayout.LayoutParams).bottomMargin = bottomInset + dp(8); sheetScroll.requestLayout(); updatePadding() }
     fun setCollapsed(collapsed: Boolean) { if (state.collapsed != collapsed) change(state.copy(collapsed = collapsed)) }
-    fun refreshHistory() { val entries = history.entries(); adapter.submit(entries, true); empty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE; invalidate() }
+    private fun setCollapsedFromScroll() { if (!state.collapsed) change(state.copy(collapsed = true), true) }
+    fun refreshHistory() { val entries = history.entries(); adapter.submit(entries, true, initialBind && (state.firstEntryId != null || state.firstOffsetPx != 0)); empty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE; invalidate() }
     fun onBack(): Boolean { if (state.digits.isEmpty()) return false; change(state.copy(digits = "")); return true }
     fun currentState(): CallsState {
         val anchor = liveAnchor()
         return state.copy(firstEntryId = anchor.first, firstOffsetPx = anchor.second)
     }
-    fun dispose() { userDraggingHistory = false; scroll.removeCallbacks(saveScroll); saveAnchor(); disposed = true; if (boundSheet) scene.unbindBackdrop(sheet); boundSheet = false }
+    fun setActive(active: Boolean) {
+        this.active = active
+        if (active) {
+            if (lastRegistration == Registration.WAITING) motion.registration(registrationDot, Registration.WAITING)
+        } else {
+            motion.cancelRegistration(registrationDot)
+        }
+    }
+    fun dispose() { userDraggingHistory = false; scroll.removeCallbacks(saveScroll); saveAnchor(); disposed = true; frame.removeCallbacks(invalidateTask); sheet.removeCallbacks(sheetLayoutTask); searchContent.findViewWithTag<View>("no_matches")?.animate()?.cancel(); adapter.dispose(); motion.cancelAll(); motion.resetDigit(display); scene.setExcludedSubtree(null); scene.setAmbientPaused(this, false); if (boundSheet) scene.unbindBackdrop(sheet); boundSheet = false }
     private fun appendKey(value: String) {
         if (state.digits.length >= 20) { Toast.makeText(context, R.string.digit_limit, Toast.LENGTH_SHORT).show(); return }
         change(state.copy(digits = state.digits + value))
     }
-    private fun change(next: CallsState) {
-        val wasCollapsed = state.collapsed
+    private fun change(next: CallsState, fromScroll: Boolean = false) {
+        val previous = state
         val anchor = liveAnchor()
         state = next.copy(firstEntryId = anchor.first, firstOffsetPx = anchor.second)
-        sheet.animate().cancel()
-        val animateCollapse = wasCollapsed != state.collapsed && android.animation.ValueAnimator.areAnimatorsEnabled() && !LiquidGlass.reduced(context)
-        render(deferSheetUnbind = animateCollapse && state.collapsed)
-        if (animateCollapse) {
-            if (state.collapsed) {
-                sheet.visibility = View.VISIBLE
-                sheet.animate().translationY(sheet.height.toFloat() + dp(16)).alpha(0f).setDuration(180).withEndAction {
-                    if (state.collapsed) {
-                        sheet.visibility = View.GONE
-                        if (boundSheet) { scene.unbindBackdrop(sheet); boundSheet = false }
-                    }
-                    sheet.translationY = 0f; sheet.alpha = 1f
-                    invalidate()
-                }.start()
-            } else {
-                sheet.translationY = dp(40).toFloat(); sheet.alpha = 0f
-                sheet.animate().translationY(0f).alpha(1f).setDuration(180).withEndAction { invalidate() }.start()
-            }
+        if (previous.collapsed != state.collapsed) animateSheet(state.collapsed, fromScroll)
+        val digitChange = previous.digits != state.digits
+        render(if (previous.digits.isNotEmpty() != state.digits.isNotEmpty()) true else null)
+        if (digitChange) {
+            if (Motion.enabled() && kotlin.math.abs(previous.digits.length - state.digits.length) == 1 &&
+                (state.digits.startsWith(previous.digits) || previous.digits.startsWith(state.digits)))
+                motion.digit(display, if (state.digits.length > previous.digits.length) dp(3).toFloat() else -dp(3).toFloat())
+            else motion.resetDigit(display)
         }
         actions.stateChanged(state)
+    }
+    private fun applySheetState() {
+        sheetAnimating = false
+        sheetScroll.visibility = if (targetCollapsed) View.GONE else View.VISIBLE
+        sheet.translationY = 0f; sheet.alpha = 1f
+        sheetScroll.importantForAccessibility = if (targetCollapsed) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        if (targetCollapsed) {
+            scene.setExcludedSubtree(null)
+            if (boundSheet) { scene.unbindBackdrop(sheet); boundSheet = false }
+        } else {
+            if (!boundSheet) { scene.bindBackdrop(sheet, 28f); boundSheet = true }
+            scene.setExcludedSubtree(sheetScroll)
+        }
+        scene.setAmbientPaused(this, false)
+        scene.requestFinalCapture()
+    }
+    private fun animateSheet(collapsed: Boolean, fromScroll: Boolean) {
+        val wasHidden = sheetScroll.visibility != View.VISIBLE
+        motion.cancelSheet()
+        targetCollapsed = collapsed
+        if (!Motion.enabled()) { applySheetState(); return }
+        if (!collapsed) {
+            if (!boundSheet) { scene.bindBackdrop(sheet, 28f); boundSheet = true }
+            scene.setExcludedSubtree(sheetScroll)
+            sheetScroll.visibility = View.VISIBLE
+            sheetScroll.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        } else sheetScroll.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        sheetAnimating = true
+        scene.setAmbientPaused(this, true)
+        val from = if (!collapsed && wasHidden) dp(40).toFloat() else sheet.translationY
+        val to = if (collapsed) (sheetScroll.height + dp(16)).toFloat() else 0f
+        motion.sheet(from, to, if (!collapsed && wasHidden) 0f else sheet.alpha, !collapsed, if (collapsed) { if (fromScroll) 160L else 180L } else Motion.SHEET,
+            { y -> sheet.translationY = y; scene.refreshBackdropPosition(sheet) },
+            { alpha -> sheet.alpha = alpha },
+            { applySheetState(); updatePadding() })
     }
     private fun circleRipple(fill: GradientDrawable?, rippleColor: Int): RippleDrawable {
         val mask = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) }
@@ -286,17 +334,80 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
         val emptyView = searchContent.findViewWithTag<View>("no_matches")
         emptyView?.minimumHeight = (frame.height - padding - searchContent.paddingTop).coerceAtLeast(0)
     }
-    private fun render(deferSheetUnbind: Boolean = false) {
-        if (!deferSheetUnbind) sheet.visibility = if (state.collapsed) View.GONE else View.VISIBLE
-        if (state.collapsed) {
-            if (!deferSheetUnbind && boundSheet) { scene.unbindBackdrop(sheet); boundSheet = false }
-        } else {
-            if (!boundSheet) { scene.bindBackdrop(sheet, 28f); boundSheet = true }
+    private fun updateSearchRows() {
+        val found = matcher.search(state.digits, Int.MAX_VALUE)
+        val ids = found.map { it.contact.id }.toSet()
+        currentMatchIds = ids
+        searchRows.keys.toList().filter { it !in ids }.forEach { id ->
+            searchContent.removeView(searchRows.remove(id))
         }
+        val emptyView = searchContent.findViewWithTag<View>("no_matches")
+        if (found.isEmpty()) {
+            if (emptyView == null) searchContent.addView(label(15f).apply {
+                tag = "no_matches"; setText(R.string.no_matches); gravity = Gravity.CENTER
+                setTextColor(context.getColor(R.color.secondary))
+                if (Motion.enabled()) { alpha = 0f; animate().alpha(1f).setDuration(120).start() }
+            }, LinearLayout.LayoutParams(-1, -2))
+        } else if (emptyView != null) searchContent.removeView(emptyView)
+        found.forEachIndexed { index, match ->
+            val row = searchRows.getOrPut(match.contact.id) {
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56)
+                    setPadding(dp(14), dp(8), dp(14), dp(8)); background = LiquidGlass.ripple(context, GlassRole.CARD, 18f)
+                    val details = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+                    details.addView(label(15f).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                    val meta = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                    meta.addView(label(12f).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setTextColor(context.getColor(R.color.secondary)) }, LinearLayout.LayoutParams(0, -2, 1f))
+                    meta.addView(label(10f).apply { setTextColor(context.getColor(R.color.secondary)); setPadding(dp(7), dp(2), dp(7), dp(2)); background = LiquidGlass.background(context, GlassRole.HEADER, 10f) }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
+                    details.addView(meta); addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(ImageView(context).apply { setImageResource(R.drawable.ic_call); setColorFilter(context.getColor(R.color.accent)) }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { leftMargin = dp(12) })
+                }
+            }
+            if (row.parent == null) searchContent.addView(row, index, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+            else if (searchContent.indexOfChild(row) != index) { searchContent.removeView(row); searchContent.addView(row, index) }
+            val details = row.getChildAt(0) as LinearLayout
+            val title = SpannableString(match.contact.name)
+            match.nameRanges.forEach { range -> if (range.first >= 0 && range.last < title.length) title.setSpan(ForegroundColorSpan(context.getColor(R.color.accent)), range.first, range.last + 1, 0) }
+            (details.getChildAt(0) as TextView).text = title
+            val meta = details.getChildAt(1) as LinearLayout
+            val number = SpannableString(match.contact.number)
+            match.numberRange?.let { range -> if (range.first >= 0 && range.last < number.length) number.setSpan(ForegroundColorSpan(context.getColor(R.color.accent)), range.first, range.last + 1, 0) }
+            (meta.getChildAt(0) as TextView).text = number
+            (meta.getChildAt(1) as TextView).setText(match.contact.category.label)
+            row.isEnabled = state.digits.isNotEmpty()
+            row.isClickable = state.digits.isNotEmpty()
+            row.isFocusable = state.digits.isNotEmpty()
+            row.setOnClickListener {
+                if (state.digits.isEmpty() || !searchScroll.isEnabled || match.contact.id !in currentMatchIds) return@setOnClickListener
+                actions.dial(match.dialNumber, match.contact.name, true)
+            }
+        }
+    }
+    private fun render(animateLayers: Boolean? = false) {
         val dialing = state.digits.isNotEmpty()
-        scroll.visibility = if (dialing) View.GONE else View.VISIBLE
-        searchScroll.visibility = if (dialing) View.VISIBLE else View.GONE
-        if (!dialing) applyPendingAnchor()
+        val old = if (dialing) scroll else searchScroll
+        val active = if (dialing) searchScroll else scroll
+        if (animateLayers != null) {
+        motion.cancelLayers()
+        old.isClickable = false; old.isEnabled = false
+        old.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        if (!dialing) {
+            currentMatchIds = emptySet()
+            searchRows.values.forEach { row ->
+                row.isEnabled = false
+                row.isClickable = false
+                row.isFocusable = false
+                if (row.hasFocus()) row.clearFocus()
+            }
+        }
+        active.isEnabled = true; active.isClickable = true
+        active.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        active.visibility = View.VISIBLE
+        if (animateLayers == true && Motion.enabled()) {
+            old.visibility = View.VISIBLE; old.alpha = 1f; active.alpha = 0f
+            motion.layers(old, active) { old.visibility = View.GONE; old.alpha = 1f; active.alpha = 1f; if (!dialing) applyPendingAnchor() }
+        } else { old.visibility = View.GONE; old.alpha = 1f; active.alpha = 1f; if (!dialing) applyPendingAnchor() }
+        }
         display.visibility = if (dialing) View.VISIBLE else View.GONE
         display.text = state.digits
         delete.visibility = View.VISIBLE
@@ -325,28 +436,8 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
         call.elevation = if (dialing) dp(6).toFloat() else 0f
         call.contentDescription = context.getString(R.string.call)
         call.tooltipText = call.contentDescription
-        searchContent.removeAllViews()
-        if (dialing) {
-            val found = matcher.search(state.digits, Int.MAX_VALUE)
-            if (found.isEmpty()) searchContent.addView(label(15f).apply { tag = "no_matches"; setText(R.string.no_matches); gravity = Gravity.CENTER; setTextColor(context.getColor(R.color.secondary)) }, LinearLayout.LayoutParams(-1, -2))
-            found.forEach { match ->
-                val title = SpannableString(match.contact.name)
-                match.nameRanges.forEach { range -> if (range.first >= 0 && range.last < title.length) title.setSpan(ForegroundColorSpan(context.getColor(R.color.accent)), range.first, range.last + 1, 0) }
-                val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56); setPadding(dp(14), dp(8), dp(14), dp(8)); background = LiquidGlass.ripple(context, GlassRole.CARD, 18f); setOnClickListener { actions.dial(match.dialNumber, match.contact.name, true) } }
-                val details = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-                details.addView(label(15f).apply { text = title; maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-                val meta = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                val number = SpannableString(match.contact.number)
-                match.numberRange?.let { range -> if (range.first >= 0 && range.last < number.length) number.setSpan(ForegroundColorSpan(context.getColor(R.color.accent)), range.first, range.last + 1, 0) }
-                meta.addView(label(12f).apply { text = number; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; setTextColor(context.getColor(R.color.secondary)) }, LinearLayout.LayoutParams(0, -2, 1f))
-                meta.addView(label(10f).apply { setText(match.contact.category.label); setTextColor(context.getColor(R.color.secondary)); setPadding(dp(7), dp(2), dp(7), dp(2)); background = LiquidGlass.background(context, GlassRole.HEADER, 10f) }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
-                details.addView(meta)
-                row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(ImageView(context).apply { setImageResource(R.drawable.ic_call); setColorFilter(context.getColor(R.color.accent)) }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { leftMargin = dp(12) })
-                searchContent.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
-            }
-        }
-        sheet.post { updatePanelHeight(); updatePadding(); invalidate() }
+        if (dialing) updateSearchRows()
+        sheet.removeCallbacks(sheetLayoutTask); sheet.post(sheetLayoutTask)
         invalidate()
     }
 }

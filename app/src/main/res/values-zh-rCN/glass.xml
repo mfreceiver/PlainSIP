@@ -1,4 +1,20 @@
 <resources>
     <string name="reduce_transparency">降低透明度</string>
     <string name="reduce_transparency_help">使用更不透明的表面并停止背景动画。</string>
+    <string name="perm_help_mic">在通话中使用麦克风。</string>
+    <string name="perm_help_notify">显示通话中和后台连接状态通知。</string>
+    <string name="perm_help_persistent">显示保持连接服务运行的通知。</string>
+    <string name="perm_help_network">连接本地网络中的电话服务器。</string>
+    <string name="perm_help_bluetooth">在通话中使用蓝牙耳机。</string>
+    <string name="perm_help_overlay">在其他应用上方显示通话悬浮计时窗。</string>
+    <string name="perm_help_install">安装你选择下载的应用更新。</string>
+    <string name="perm_help_description">关于%1$s</string>
+    <string name="connection_role_primary_short">主</string>
+    <string name="connection_role_backup_short">备</string>
+    <string name="connection_reconnect_short">重连</string>
+    <string name="connection_retry_primary_short">重试主服务器</string>
+    <string name="metric_latency_short">耗时</string>
+    <string name="metric_failover_short">切换</string>
+    <string name="metric_failure_short">失败</string>
+    <string name="metric_reconnect_short">重连</string>
 </resources>

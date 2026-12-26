@@ -1,4 +1,20 @@
 <resources>
     <string name="reduce_transparency">Reduce transparency</string>
     <string name="reduce_transparency_help">Use more opaque surfaces and stop ambient motion.</string>
+    <string name="perm_help_mic">Use the microphone for calls.</string>
+    <string name="perm_help_notify">Show ongoing-call and background connection notifications.</string>
+    <string name="perm_help_persistent">Show the notification that keeps the connection service running.</string>
+    <string name="perm_help_network">Connect to a phone server on your local network.</string>
+    <string name="perm_help_bluetooth">Use Bluetooth headsets for calls.</string>
+    <string name="perm_help_overlay">Show the floating call timer over other apps.</string>
+    <string name="perm_help_install">Install app updates you choose to download.</string>
+    <string name="perm_help_description">About %1$s</string>
+    <string name="connection_role_primary_short">Primary</string>
+    <string name="connection_role_backup_short">Backup</string>
+    <string name="connection_reconnect_short">Reconnect</string>
+    <string name="connection_retry_primary_short">Retry primary</string>
+    <string name="metric_latency_short">Latency</string>
+    <string name="metric_failover_short">Failover</string>
+    <string name="metric_failure_short">Fail</string>
+    <string name="metric_reconnect_short">Reconn</string>
 </resources>

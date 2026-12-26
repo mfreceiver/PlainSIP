@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -36,7 +37,29 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
     private fun dp(n: Int) = (n * context.resources.displayMetrics.density + .5f).toInt()
     private val frame = FrameLayout(context)
     val root: View get() = frame
-    private val scroll = ScrollView(context).apply { isFillViewport = true; clipToPadding = false }
+    private val scroll = object : ScrollView(context) {
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { historyTouchY = event.y; userDraggingHistory = false }
+                MotionEvent.ACTION_MOVE -> {
+                    if (kotlin.math.abs(event.y - historyTouchY) > ViewConfiguration.get(context).scaledTouchSlop) {
+                        userDraggingHistory = true
+                    }
+                    if (userDraggingHistory && state.digits.isEmpty() && !state.collapsed) setCollapsed(true)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> userDraggingHistory = false
+            }
+            return super.dispatchTouchEvent(event)
+        }
+        override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_SCROLL &&
+                event.getAxisValue(MotionEvent.AXIS_VSCROLL) != 0f &&
+                state.digits.isEmpty() && !state.collapsed) {
+                setCollapsed(true)
+            }
+            return super.onGenericMotionEvent(event)
+        }
+    }.apply { isFillViewport = true; clipToPadding = false }
     private val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(18), dp(16), 0) }
     private val subtitle = label(13f)
     private val registrationPill = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -54,7 +77,6 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
             super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(available, View.MeasureSpec.AT_MOST))
         }
     }.apply { isVerticalScrollBarEnabled = false; clipToPadding = false; addView(sheet) }
-    private val fab = ImageView(context)
     private val display = label(28f)
     private val searchContent = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(18), dp(16), 0) }
     private val searchScroll = ScrollView(context).apply { isFillViewport = true; clipToPadding = false; addView(searchContent) }
@@ -66,9 +88,10 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
     private var state = CallsState()
     private var bottomInset = 0
     private var boundSheet = false
-    private var boundFab = false
     private var invalidationPosted = false
     private var disposed = false
+    private var userDraggingHistory = false
+    private var historyTouchY = 0f
     private var initialBind = true
     private var pendingAnchor: Pair<String?, Int>? = null
     private val saveScroll = Runnable { saveAnchor() }
@@ -153,21 +176,12 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
             sheet.addView(row, LinearLayout.LayoutParams(-1, -2).apply { if (rowIndex > 0) topMargin = dp(8) })
         }
         val actionRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val collapseColumn = FrameLayout(context)
-        val collapse = ImageView(context).apply {
-            setImageResource(R.drawable.ic_dialpad); setColorFilter(context.getColor(R.color.secondary)); alpha = .72f
-            scaleType = ImageView.ScaleType.CENTER; background = circleRipple(null, 0x33006874)
-            contentDescription = context.getString(R.string.dialpad_collapse); tooltipText = contentDescription
-            setOnClickListener { change(state.copy(collapsed = true)) }
-        }
-        collapseColumn.addView(collapse, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
-        actionRow.addView(collapseColumn, LinearLayout.LayoutParams(0, dp(62), 1f))
+        actionRow.addView(FrameLayout(context), LinearLayout.LayoutParams(0, dp(62), 1f))
         val callColumn = FrameLayout(context)
         call.apply {
             scaleType = ImageView.ScaleType.FIT_CENTER; elevation = dp(6).toFloat()
             setOnClickListener {
-                if (state.digits.isEmpty()) history.entries().firstOrNull()?.number?.let { change(state.copy(digits = it.filter { c -> c in '0'..'9' || c == '*' || c == '#' })) }
-                else actions.dial(state.digits, state.digits, true)
+                if (state.digits.isNotEmpty()) actions.dial(state.digits, state.digits, true)
             }
         }
         callColumn.addView(call, FrameLayout.LayoutParams(dp(62), dp(62), Gravity.CENTER))
@@ -183,8 +197,6 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
         actionRow.addView(deleteColumn, LinearLayout.LayoutParams(0, dp(62), 1f).apply { leftMargin = dp(10) })
         sheet.addView(actionRow, LinearLayout.LayoutParams(-1, dp(70)).apply { topMargin = dp(8) })
         frame.addView(sheetScroll, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = dp(16); rightMargin = dp(16) })
-        fab.apply { setImageResource(R.drawable.ic_dialpad); setColorFilter(context.getColor(R.color.primary)); scaleType = ImageView.ScaleType.CENTER; contentDescription = context.getString(R.string.dialpad_expand); background = LiquidGlass.ripple(context, GlassRole.FLOATING, 28f); setOnClickListener { change(state.copy(collapsed = false)) } }
-        frame.addView(fab, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(20) })
     }
     fun bind(state: CallsState, settings: Settings, contacts: List<Contact>, registration: RegistrationSnapshot) {
         this.state = state.copy(digits = state.digits.filter { it in '0'..'9' || it == '*' || it == '#' })
@@ -218,14 +230,15 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
         registrationDot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(context.getColor(color)) }
         registrationPill.contentDescription = listOf(registrationLabel.text.toString(), snapshot.detail).filter { it.isNotBlank() }.joinToString(" · ")
     }
-    fun setBottomInset(px: Int) { bottomInset = px.coerceAtLeast(0); (sheetScroll.layoutParams as FrameLayout.LayoutParams).bottomMargin = bottomInset + dp(8); sheetScroll.requestLayout(); (fab.layoutParams as FrameLayout.LayoutParams).bottomMargin = bottomInset + dp(8); fab.requestLayout(); updatePadding() }
+    fun setBottomInset(px: Int) { bottomInset = px.coerceAtLeast(0); (sheetScroll.layoutParams as FrameLayout.LayoutParams).bottomMargin = bottomInset + dp(8); sheetScroll.requestLayout(); updatePadding() }
+    fun setCollapsed(collapsed: Boolean) { if (state.collapsed != collapsed) change(state.copy(collapsed = collapsed)) }
     fun refreshHistory() { val entries = history.entries(); adapter.submit(entries, true); empty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE; invalidate() }
     fun onBack(): Boolean { if (state.digits.isEmpty()) return false; change(state.copy(digits = "")); return true }
     fun currentState(): CallsState {
         val anchor = liveAnchor()
         return state.copy(firstEntryId = anchor.first, firstOffsetPx = anchor.second)
     }
-    fun dispose() { scroll.removeCallbacks(saveScroll); saveAnchor(); disposed = true; if (boundSheet) scene.unbindBackdrop(sheet); if (boundFab) scene.unbindBackdrop(fab); boundSheet = false; boundFab = false }
+    fun dispose() { userDraggingHistory = false; scroll.removeCallbacks(saveScroll); saveAnchor(); disposed = true; if (boundSheet) scene.unbindBackdrop(sheet); boundSheet = false }
     private fun appendKey(value: String) {
         if (state.digits.length >= 20) { Toast.makeText(context, R.string.digit_limit, Toast.LENGTH_SHORT).show(); return }
         change(state.copy(digits = state.digits + value))
@@ -275,12 +288,9 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
     }
     private fun render(deferSheetUnbind: Boolean = false) {
         if (!deferSheetUnbind) sheet.visibility = if (state.collapsed) View.GONE else View.VISIBLE
-        fab.visibility = if (state.collapsed) View.VISIBLE else View.GONE
         if (state.collapsed) {
             if (!deferSheetUnbind && boundSheet) { scene.unbindBackdrop(sheet); boundSheet = false }
-            if (!boundFab) { scene.bindBackdrop(fab, 28f); boundFab = true }
         } else {
-            if (boundFab) { scene.unbindBackdrop(fab); boundFab = false }
             if (!boundSheet) { scene.bindBackdrop(sheet, 28f); boundSheet = true }
         }
         val dialing = state.digits.isNotEmpty()
@@ -289,23 +299,31 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
         if (!dialing) applyPendingAnchor()
         display.visibility = if (dialing) View.VISIBLE else View.GONE
         display.text = state.digits
-        delete.visibility = if (dialing) View.VISIBLE else View.INVISIBLE
+        delete.visibility = View.VISIBLE
+        delete.isEnabled = dialing
+        delete.isClickable = dialing
+        delete.alpha = if (dialing) 1f else .35f
+        delete.setColorFilter(context.getColor(R.color.primary))
         val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        val colors = if (dialing) {
-            if (dark) intArrayOf(0xff00cee3.toInt(), 0xff0097ac.toInt()) else intArrayOf(0xff007f8d.toInt(), 0xff005b66.toInt())
-        } else {
-            if (dark) intArrayOf(0xff1c4b54.toInt(), 0xff12333b.toInt()) else intArrayOf(0xffe4f4f5.toInt(), 0xffc4e5e9.toInt())
-        }
-        val fill = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+        val fill = if (dialing) {
+            val colors = if (dark) intArrayOf(0xff00cee3.toInt(), 0xff0097ac.toInt()) else intArrayOf(0xff007f8d.toInt(), 0xff005b66.toInt())
+            GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dp(1), 0x55ffffff)
+            }
+        } else GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setStroke(if (dialing) dp(1) else (1.2f * context.resources.displayMetrics.density + .5f).toInt(), if (dialing || dark) 0x55ffffff else 0xaaffffff.toInt())
+            setColor(if (dark) 0xff263038.toInt() else 0xffdce3e5.toInt())
         }
-        call.background = circleRipple(fill, if (dialing) 0x44ffffff else 0x33006874)
-        call.setImageResource(if (dialing) R.drawable.ic_call else R.drawable.ic_redial)
-        val iconPadding = dp(if (dialing) 18 else 19)
+        call.background = if (dialing) circleRipple(fill, 0x44ffffff) else fill
+        call.setImageResource(R.drawable.ic_call)
+        val iconPadding = dp(18)
         call.setPadding(iconPadding, iconPadding, iconPadding, iconPadding)
-        call.setColorFilter(context.getColor(if (dialing) R.color.on_accent else R.color.accent))
-        call.contentDescription = context.getString(if (dialing) R.string.call else R.string.redial)
+        call.setColorFilter(if (dialing) context.getColor(R.color.on_accent) else if (dark) 0xff7b8a91.toInt() else 0xff7b898e.toInt())
+        call.isEnabled = dialing
+        call.isClickable = dialing
+        call.elevation = if (dialing) dp(6).toFloat() else 0f
+        call.contentDescription = context.getString(R.string.call)
         call.tooltipText = call.contentDescription
         searchContent.removeAllViews()
         if (dialing) {

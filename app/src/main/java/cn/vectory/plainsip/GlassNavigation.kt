@@ -77,7 +77,7 @@ internal class GlassNavigation(context: Context, private val onSelect: (Int) -> 
             layoutIndicator()
         } else {
             animator = ValueAnimator.ofFloat(position, selected.toFloat()).apply {
-                duration = 220
+                duration = 190
                 interpolator = DecelerateInterpolator()
                 addUpdateListener { position = it.animatedValue as Float; layoutIndicator() }
                 start()

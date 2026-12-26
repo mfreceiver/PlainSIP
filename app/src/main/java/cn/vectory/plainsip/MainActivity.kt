@@ -38,6 +38,8 @@ class MainActivity : Activity() {
     private lateinit var root: SwipeTabs
     private lateinit var scene: GlassScene
     private lateinit var navigation: GlassNavigation
+    private lateinit var bottomBar: LinearLayout
+    private lateinit var dialpadToggle: ImageView
     private var callsTab: CallsTab? = null
     private var callsState = CallsState()
     private var registrationSnapshot = RegistrationSnapshot(Registration.IDLE)
@@ -252,7 +254,7 @@ class MainActivity : Activity() {
         root.setPadding(root.paddingLeft, root.paddingTop, root.paddingRight, if (phone != null) safeBottom + dp(8) else 0)
         if (phone != null) return
         when (tab) {
-            1 -> callsTab?.setBottomInset(safeBottom + dp(82))
+            1 -> callsTab?.setBottomInset(safeBottom + dp(78))
             0, 2 -> screenPage?.let { page ->
                 page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, safeBottom + dp(if (tab == 0) 152 else 82))
             }
@@ -266,15 +268,25 @@ class MainActivity : Activity() {
         root = SwipeTabs(this)
         navigation = GlassNavigation(this) { index ->
             if (phone == null && pending == null) {
-                if (index == 1 && tab == 1 && callsState.collapsed) {
-                    callsState = callsState.copy(collapsed = false)
-                    callsTab?.bind(callsState, store.read(), contacts, registrationSnapshot)
-                } else if (index != tab) show(index)
+                if (index != tab) show(index)
             }
         }
+        dialpadToggle = ImageView(this).apply {
+            setImageResource(R.drawable.ic_dialpad)
+            scaleType = ImageView.ScaleType.CENTER
+            background = LiquidGlass.ripple(this@MainActivity, GlassRole.FLOATING, 23f)
+            setOnClickListener { callsTab?.setCollapsed(!callsState.collapsed) }
+        }
+        bottomBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(navigation, LinearLayout.LayoutParams(dp(228), dp(56)))
+            addView(dialpadToggle, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginStart = dp(10) })
+        }
         scene.content.addView(root, FrameLayout.LayoutParams(-1, -1))
-        scene.overlays.addView(navigation, FrameLayout.LayoutParams(dp(252), dp(58), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
-        scene.bindBackdrop(navigation, 30f)
+        scene.overlays.addView(bottomBar, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        scene.bindBackdrop(navigation, 28f)
+        scene.bindBackdrop(dialpadToggle, 23f)
         root.canSwipe = { delta -> phone == null && pending == null && historyDialog == null && editor == null && tab + delta in 0..2 }
         root.switch = { delta -> if (tab + delta in 0..2 && phone == null && pending == null) show(tab + delta) }
         root.progress = { offset -> navigation.setPagePosition(tab + offset) }
@@ -284,7 +296,7 @@ class MainActivity : Activity() {
             val side = dp(if (resources.configuration.screenWidthDp < 370) 8 else 16)
             safeBottom = bars.bottom
             root.setPadding(side + bars.left, bars.top, side + bars.right, root.paddingBottom)
-            (navigation.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = safeBottom + dp(12) }.also { navigation.layoutParams = it }
+            (bottomBar.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = safeBottom + dp(12) }.also { bottomBar.layoutParams = it }
             contactsFab?.let { fab -> (fab.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = safeBottom + dp(82); rightMargin = side + bars.right }.also { fab.layoutParams = it } }
             applyBottomClearance()
         }
@@ -344,7 +356,14 @@ class MainActivity : Activity() {
             }
         }
     }
+    private fun updateDialpadToggle() {
+        dialpadToggle.setColorFilter(if (callsState.collapsed) ink else green)
+        dialpadToggle.contentDescription = getString(if (callsState.collapsed) R.string.dialpad_expand else R.string.dialpad_collapse)
+        dialpadToggle.tooltipText = dialpadToggle.contentDescription
+    }
+
     private fun show(index: Int) {
+        val previous = tab
         if (currentFocus is EditText) window.insetsController?.hide(WindowInsets.Type.ime())
         callsBack?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
         callsBack = null
@@ -360,7 +379,12 @@ class MainActivity : Activity() {
         root.removeAllViews()
         badge = null
         root.setBackgroundColor(Color.TRANSPARENT)
-        navigation.visibility = View.VISIBLE
+        bottomBar.visibility = if (phone == null) View.VISIBLE else View.GONE
+        dialpadToggle.visibility = if (tab == 1) View.VISIBLE else View.INVISIBLE
+        dialpadToggle.isEnabled = tab == 1
+        dialpadToggle.isClickable = tab == 1
+        dialpadToggle.isFocusable = tab == 1
+        updateDialpadToggle()
         navigation.select(tab, true)
         scene.setAmbientActive(foreground)
         val lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
@@ -376,7 +400,7 @@ class MainActivity : Activity() {
                     val status = if (entry.result == "connected") android.text.format.DateUtils.formatElapsedTime(entry.seconds) else getString(label)
                     entryDialog(entry, title, status, history.file(entry).length() > 44, changed)
                 }
-                override fun stateChanged(state: CallsState) { callsState = state; digits = state.digits }
+                override fun stateChanged(state: CallsState) { callsState = state; digits = state.digits; updateDialpadToggle() }
             }).also {
                 root.addView(it.root, LinearLayout.LayoutParams(-1, 0, 1f))
                 it.bind(callsState, store.read(), contacts, registrationSnapshot)
@@ -391,6 +415,16 @@ class MainActivity : Activity() {
             if (tab == 0) directory() else settings()
         }
         applyBottomClearance()
+        val incoming = if (tab == 1) callsTab?.root else screenPage?.parent as? View
+        if (previous != tab && phone == null && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            incoming?.apply {
+                alpha = 0.25f
+                translationX = dp(if (previous < tab) 22 else -22).toFloat()
+                animate().alpha(1f).translationX(0f).setDuration(190L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .withEndAction { scene.invalidateBackdrop() }.start()
+            }
+        }
         scene.invalidateBackdrop()
     }
     @Suppress("DEPRECATION")
@@ -808,7 +842,6 @@ class MainActivity : Activity() {
             val local = form.field(getString(R.string.internal_prefix),s.local,InputType.TYPE_CLASS_PHONE)
             val externalLine = form.field(getString(R.string.external_prefix),s.externalLine,InputType.TYPE_CLASS_PHONE)
             val city = form.field(getString(R.string.city_prefix),s.cityPrefix,InputType.TYPE_CLASS_PHONE)
-            form.put(text(getString(R.string.rule_help),14,gray))
             form.put(result)
             read = { s.copy(local=local.value(),externalLine=externalLine.value(),cityPrefix=city.value()) }
         }
@@ -819,23 +852,8 @@ class MainActivity : Activity() {
         val d = builder.show().also { LiquidGlass.styleDialog(it) }
         if (server) d.getButton(AlertDialog.BUTTON_NEUTRAL).apply {
             testButton = this
-            contentDescription = getString(R.string.test)
-            tooltipText = contentDescription
-            text = ""
-            minWidth = dp(48)
-            minHeight = dp(48)
-            minimumWidth = dp(48)
-            minimumHeight = dp(48)
-            setPadding(0,0,0,0)
-            layoutParams = (layoutParams as LinearLayout.LayoutParams).apply {
-                width = dp(48)
-                height = dp(48)
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val rippleColor = (green and 0x00ffffff) or 0x28000000
-            background = RippleDrawable(ColorStateList.valueOf(rippleColor),null,shape(Color.WHITE,24))
-            foreground = getDrawable(R.drawable.ic_test_connection)!!.mutate().apply { setTint(green) }
-            foregroundGravity = Gravity.CENTER
+            text = getString(R.string.test)
+            setTextColor(green)
             setOnClickListener {
                 val draft = read()
                 val problem = validate(draft)
@@ -1210,7 +1228,8 @@ class MainActivity : Activity() {
         screenPage = null
         contactsFab?.let { scene.unbindBackdrop(it); scene.overlays.removeView(it) }; contactsFab = null
         scene.unbindBackdrop(navigation)
-        navigation.visibility = View.GONE
+        scene.unbindBackdrop(dialpadToggle)
+        bottomBar.visibility = View.GONE
         scene.setAmbientActive(false)
         root.removeAllViews()
         root.enabledForTabs = false
@@ -1476,7 +1495,8 @@ class MainActivity : Activity() {
             SipRuntime.setCallActive(this,false)
             if (!isDestroyed && !isFinishing) {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                scene.bindBackdrop(navigation, 30f)
+                scene.bindBackdrop(navigation, 28f)
+                scene.bindBackdrop(dialpadToggle, 23f)
                 if (fromPad && connectedAt != 0L) { digits = ""; callsState = callsState.copy(digits = "") }
                 if (pendingTheme) recreate() else show(tab)
                 toast(if (connectedAt != 0L && (automatic || recorded) && (failed || !recorded)) "$reason · ${getString(R.string.recording_not_saved)}" else reason)
@@ -1532,6 +1552,7 @@ class MainActivity : Activity() {
         callsTab?.dispose()
         connectionDialog.dismiss()
         scene.unbindBackdrop(navigation)
+        scene.unbindBackdrop(dialpadToggle)
         contactsFab?.let { scene.unbindBackdrop(it) }
         overlay.hide()
         unsubscribe?.invoke()

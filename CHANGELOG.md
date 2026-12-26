@@ -1,3 +1,16 @@
+# v1.1.2
+
+Android 15+ · ARM64 · `cn.vectory.plainsip`
+
+- 通话页拨号盘按钮移至底栏同行右端（独立小圆按钮，切页占位不跳动），移除重拨按钮；无号码时显示灰色禁用拨号与删除按钮，滑动背景通话记录自动收起拨盘（兼容触控与滚轮）。
+- 恢复 3 Tab 滑入淡入切换动画，修复深色模式拨号图标对比度。
+- 权限检查将授权用途拆至每行名称右侧的 `i` 图标弹窗（窄屏名称自动换行），并修正通知与悬浮窗用途文案。
+- SIP 服务器「测试连接」改回文本按钮，移除联系人前缀底部说明，精简连接状态弹窗字段标题与持久模式说明。
+
+### 对应源码与声明
+
+[源码](https://github.com/mfreceiver/PlainSIP/tree/v1.1.2) · [Linphone Minimal SDK 5.5.52](https://gitlab.linphone.org/BC/public/linphone-sdk/-/tree/5.5.52) · [构建说明与许可](https://github.com/mfreceiver/PlainSIP/blob/v1.1.2/THIRD_PARTY.md) · [声明与依赖](https://github.com/mfreceiver/PlainSIP/tree/v1.1.2/licenses/5.5.52)
+
 # v1.1.1
 
 Android 15+ · ARM64 · `cn.vectory.plainsip`

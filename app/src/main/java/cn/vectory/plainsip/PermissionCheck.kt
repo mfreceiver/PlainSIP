@@ -112,9 +112,38 @@ internal class PermissionCheck(private val activity: Activity) {
                 setImageResource(leading); setColorFilter(getColor(R.color.accent))
             }, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
             row.addView(iconBadge, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) })
-            row.addView(TextView(activity).apply {
+            val nameAndInfo = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            row.addView(nameAndInfo, LinearLayout.LayoutParams(0, -2, 1f))
+            nameAndInfo.addView(TextView(activity).apply {
                 text = label; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(getColor(R.color.primary))
             }, LinearLayout.LayoutParams(0, -2, 1f))
+            val help = when (name) {
+                R.string.microphone -> R.string.perm_help_mic
+                R.string.notifications -> R.string.perm_help_notify
+                R.string.persistent_channel -> R.string.perm_help_persistent
+                R.string.network -> R.string.perm_help_network
+                R.string.bluetooth -> R.string.perm_help_bluetooth
+                R.string.overlay -> R.string.perm_help_overlay
+                else -> R.string.perm_help_install
+            }
+            val info = FrameLayout(activity).apply {
+                isClickable = true
+                isFocusable = true
+                contentDescription = getString(R.string.perm_help_description, label)
+                background = LiquidGlass.ripple(activity, GlassRole.CARD, 18f)
+                setOnClickListener {
+                    AlertDialog.Builder(activity).setTitle(name).setMessage(help)
+                        .setPositiveButton(R.string.close, null).show()
+                        .also { LiquidGlass.styleDialog(it) }
+                }
+            }
+            info.addView(ImageView(activity).apply {
+                setImageResource(R.drawable.ic_info); setColorFilter(getColor(R.color.secondary))
+            }, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
+            nameAndInfo.addView(info, LinearLayout.LayoutParams(dp(36), dp(36)))
             val statusBadge = FrameLayout(activity).apply { background = badge(color, 14f) }
             statusBadge.addView(ImageView(activity).apply {
                 setImageResource(image); setColorFilter(getColor(color))
@@ -139,20 +168,6 @@ internal class PermissionCheck(private val activity: Activity) {
             }
             list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         }
-        list.addView(TextView(activity).apply {
-            setText(R.string.permission_reason)
-            textSize = 14f
-            gravity = Gravity.CENTER
-            minimumHeight = dp(44)
-            background = LiquidGlass.ripple(activity, GlassRole.CARD, 18f)
-            setTextColor(getColor(R.color.accent))
-            setOnClickListener {
-                shownDialog.dismiss()
-                AlertDialog.Builder(this@with).setTitle(R.string.permission_reason)
-                    .setMessage(R.string.permission_details).setPositiveButton(R.string.close,null).show()
-                    .also { LiquidGlass.styleDialog(it) }
-            }
-        })
         val permissions = missing()
         if (permissions.isNotEmpty()) shownDialog.setButton(AlertDialog.BUTTON_NEUTRAL, getString(R.string.request_missing)) { _,_ ->
             requestPermissions(permissions.toTypedArray(),REVIEW)

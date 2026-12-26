@@ -16,7 +16,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
-import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -59,7 +59,7 @@ internal class ConnectionStatusDialog(
         textSize = size
         parent.addView(this, LinearLayout.LayoutParams(-1, -2))
     }
-    private fun date(value: Long?) = value?.let { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM).format(Date(it)) } ?: "—"
+    private fun time(value: Long) = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(value))
     private fun render() {
         val s = snapshot
         status.setText(if (s.state == Registration.READY && s.onBackup) R.string.backup_ready else s.state.label)
@@ -70,8 +70,8 @@ internal class ConnectionStatusDialog(
         }
         dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(activity.getColor(color)) }
         val role = when (s.activeEndpoint) {
-            EndpointRole.PRIMARY -> activity.getString(R.string.connection_primary)
-            EndpointRole.BACKUP -> activity.getString(R.string.connection_backup)
+            EndpointRole.PRIMARY -> activity.getString(R.string.connection_role_primary_short)
+            EndpointRole.BACKUP -> activity.getString(R.string.connection_role_backup_short)
             null -> "—"
         }
         val settings = store.read()
@@ -80,22 +80,22 @@ internal class ConnectionStatusDialog(
             EndpointRole.BACKUP -> settings.backup?.input
             null -> null
         }
-        endpoint.text = activity.getString(R.string.connection_endpoint, role, endpointLabel?.ifBlank { "—" } ?: "—")
+        endpoint.visibility = if (s.activeEndpoint != null) View.VISIBLE else View.GONE
+        endpoint.text = listOfNotNull(role, endpointLabel?.takeIf { it.isNotBlank() }).joinToString(" · ")
         val elapsed = s.connectedAt?.let { ((SystemClock.elapsedRealtime() - it).coerceAtLeast(0) / 1000) }
         val uptime = elapsed?.let { String.format(Locale.getDefault(), "%d:%02d:%02d", it / 3600, it / 60 % 60, it % 60) } ?: "—"
-        since.text = activity.getString(R.string.connection_since, date(s.connectedWallTime), uptime)
+        since.visibility = if (s.connectedAt != null) View.VISIBLE else View.GONE
+        since.text = listOfNotNull(s.connectedWallTime?.let { time(it) }, elapsed?.let { uptime }).joinToString(" · ")
         val failing = s.state in listOf(Registration.FAILED, Registration.TIMEOUT, Registration.OFFLINE) ||
             (s.state == Registration.WAITING && s.retryDeadlineAt != null) || s.retryExhausted || s.nextRetryAt != null
         failureCard.visibility = if (failing) View.VISIBLE else View.GONE
         diagnostic.text = s.detail
         diagnostic.visibility = if (s.detail.isBlank()) View.GONE else View.VISIBLE
         failure.visibility = if (s.lastFailureWallTime != null || s.lastFailureCode != null) View.VISIBLE else View.GONE
-        failure.text = if (s.lastFailureCode != null) activity.getString(R.string.connection_failure_code, date(s.lastFailureWallTime), s.lastFailureCode)
-            else activity.getString(R.string.connection_failure, date(s.lastFailureWallTime))
+        failure.text = listOfNotNull(s.lastFailureWallTime?.let { time(it) }, s.lastFailureCode?.toString()).joinToString(" · ")
         retry.text = when {
             s.retryExhausted -> activity.getString(R.string.connection_exhausted)
-            s.nextRetryAt != null -> activity.getString(R.string.connection_retry, s.retryAttempt + 1,
-                ((s.nextRetryAt - SystemClock.elapsedRealtime()).coerceAtLeast(0) + 999) / 1000)
+            s.nextRetryAt != null -> "${((s.nextRetryAt - SystemClock.elapsedRealtime()).coerceAtLeast(0) + 999) / 1000}s · #${s.retryAttempt + 1}"
             s.state == Registration.WAITING && s.retryDeadlineAt != null -> activity.getString(R.string.waiting)
             else -> "—"
         }
@@ -106,7 +106,7 @@ internal class ConnectionStatusDialog(
         }
         listOf(s.lastLatencyMs?.let { "$it ms" } ?: "—", s.failoverCount.toString(), s.failureCount.toString(), s.reconnectCount.toString())
             .forEachIndexed { index, value -> metricValues[index].text = value }
-        reconnectButton.setText(if (s.onBackup) R.string.connection_retry_primary else R.string.connection_reconnect)
+        reconnectButton.setText(if (s.onBackup) R.string.connection_retry_primary_short else R.string.connection_reconnect_short)
     }
     fun show() {
         if (dialog?.isShowing == true) return
@@ -137,19 +137,15 @@ internal class ConnectionStatusDialog(
         }
         failureCard = addCard().also { diagnostic = text(it); failure = text(it); retry = text(it) }
         addCard().also { card ->
-            // The existing translated format contains the four labels in display order.
-            val labels = activity.getString(R.string.connection_metrics).split(Regex("%[1-4]\\$[sd]"))
-                .take(4).map { it.trim(' ', '\n', ':', '：', '·') }
-            repeat(2) { rowIndex ->
-                val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-                card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { if (rowIndex > 0) topMargin = dp(10) })
-                repeat(2) { column ->
-                    val index = rowIndex * 2 + column
-                    val cell = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-                    row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
-                    metricValues.add(text(cell, 16f).apply { setTypeface(null, Typeface.BOLD); setTextColor(activity.getColor(R.color.primary)) })
-                    text(cell, 11f).apply { text = labels.getOrElse(index) { "" }; setTextColor(activity.getColor(R.color.secondary)) }
-                }
+            val labels = listOf(R.string.metric_latency_short, R.string.metric_failover_short,
+                R.string.metric_failure_short, R.string.metric_reconnect_short)
+            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            card.addView(row, LinearLayout.LayoutParams(-1, -2))
+            labels.forEach { label ->
+                val cell = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+                row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
+                metricValues.add(text(cell, 15f).apply { setTypeface(null, Typeface.BOLD); setTextColor(activity.getColor(R.color.primary)) })
+                text(cell, 11f).apply { setText(label); setTextColor(activity.getColor(R.color.secondary)) }
             }
         }
         addCard().also { card ->
@@ -172,7 +168,6 @@ internal class ConnectionStatusDialog(
             }
             persistentSwitch = sw
             card.addView(sw)
-            text(card, 12f).apply { setText(R.string.persistent_help); setTextColor(activity.getColor(R.color.secondary)) }
         }
         val scroll = ScrollView(activity).apply { addView(content) }
         val d = AlertDialog.Builder(activity).setTitle(R.string.connection_title).setView(scroll).create()

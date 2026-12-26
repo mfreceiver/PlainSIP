@@ -4,7 +4,7 @@
 
 [简体中文](README.md) · [Download](https://github.com/mfreceiver/PlainSIP/releases/latest) · [Privacy](PRIVACY.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Tasks](TODO.md)
 
-A lightweight Android SIP phone for outgoing calls and manual pickup on a trusted PBX. Registers one account in the foreground and unregisters when idle in the background; optional persistent mode is off by default and keeps registration active with an ongoing connection status notification. Incoming calls are declined.
+A lightweight Android SIP phone for outgoing calls and manual pickup on a trusted PBX. Registers one account in the foreground and unregisters when idle in the background; optional persistent mode is off by default and keeps registration active with an ongoing connection status notification. Answer incoming calls from notifications, the lock screen, or a floating overlay; background reception requires persistent mode.
 
 Android 15+ · ARM64 · English / Simplified Chinese · Dark mode · `cn.vectory.plainsip`
 

@@ -13,18 +13,30 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.content.res.ColorStateList
 import android.os.Bundle
-import android.os.SystemClock
 import android.text.InputType
 import android.view.*
 import android.widget.*
 
 class MainActivity : Activity() {
     private val store by lazy { Store(this) }
-    private val updates by lazy { Updates(this) { foreground && phone == null && pending == null } }
+    private val updates by lazy { Updates(this) { foreground && !hasCall && pending == null } }
     private val contacts by lazy { store.contacts() }
     private var tab = 1
     private var digits = ""
-    private var phone: Phone? = null
+    private val phone: Phone? get() = SipRuntime.currentCall()?.let { SipRuntime.phone(it.id) }
+    private val hasCall get() = SipRuntime.currentCall() != null
+    private var pendingAnswerId: String? = null
+    private var answerPermissionRequested = false
+    private var resumed = false
+    private var unsubscribeCall: (() -> Unit)? = null
+    private var unsubscribeEnded: (() -> Unit)? = null
+    private var renderedCallId: String? = null
+    private var renderedRinging = false
+    private var updateCallUi: ((CallUi) -> Unit)? = null
+    private var callBack: android.window.OnBackInvokedCallback? = null
+    private var callLayoutListener: View.OnLayoutChangeListener? = null
+    private var callNoteDialog: AlertDialog? = null
+    private var keypadDialog: AlertDialog? = null
     private val green get() = getColor(R.color.accent)
     private val mint get() = getColor(R.color.soft)
     private val ink get() = getColor(R.color.primary)
@@ -53,7 +65,6 @@ class MainActivity : Activity() {
     private val permissionCheck by lazy { PermissionCheck(this) }
     private var historyDialog: AlertDialog? = null
     private lateinit var page: LinearLayout
-    private val overlay by lazy { CallOverlay(applicationContext) }
     private val history by lazy { History(this) }
     private var player: android.media.MediaPlayer? = null
     private var pending: Request? = null
@@ -95,7 +106,7 @@ class MainActivity : Activity() {
     }
 
     private fun register(s: Settings = store.read(), refresh: Boolean = false) {
-        if (!foreground || phone != null || (store.unreadable && testing == null)) return
+        if (!foreground || hasCall || (store.unreadable && testing == null)) return
         try {
             if (testing != null) SipRuntime.startTest(this,s)
             else SipRuntime.reconcile(this,s,refresh)
@@ -117,7 +128,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         foreground = true
-        scene.setAmbientActive(phone == null)
+        scene.setAmbientActive(!hasCall)
         SipRuntime.setUiVisible(this,true)
         unsubscribe = SipRuntime.observe(this) { snapshot ->
             registrationSnapshot = snapshot
@@ -127,7 +138,21 @@ class MainActivity : Activity() {
             onBackup = snapshot.onBackup
             renderRegistration()
         }
-        overlay.hide()
+        unsubscribeCall = SipRuntime.observeCall { call -> runOnUiThread { renderCall(call) } }
+        unsubscribeEnded = SipRuntime.observeCallEnded { reason, _, _ ->
+            runOnUiThread {
+                if (SipRuntime.consumeClearDigits()) {
+                    digits = ""; callsState = callsState.copy(digits = "")
+                    if (tab == 1 && !hasCall) show(tab)
+                }
+                callsTab?.refreshHistory()
+                if (!isDestroyed && !isFinishing) toast(reason)
+            }
+        }
+        if (SipRuntime.consumeClearDigits()) {
+            digits = ""; callsState = callsState.copy(digits = "")
+            if (tab == 1 && !hasCall) show(tab)
+        } else if (!hasCall) callsTab?.refreshHistory()
         maintainHistory()
         val saved = store.read()
         if (!store.unreadable && saved.error() == null && saved.persistent) syncRegistration(saved)
@@ -136,7 +161,7 @@ class MainActivity : Activity() {
     private fun maintainHistory() {
         history.maintain {
             runOnUiThread {
-                if (!isDestroyed && !isFinishing && tab == 1 && historyDialog == null && phone == null && player == null) callsTab?.refreshHistory()
+                if (!isDestroyed && !isFinishing && tab == 1 && historyDialog == null && !hasCall && player == null) callsTab?.refreshHistory()
             }
         }
     }
@@ -157,8 +182,9 @@ class MainActivity : Activity() {
         }
         unsubscribe?.invoke()
         unsubscribe = null
+        unsubscribeCall?.invoke(); unsubscribeCall = null
+        unsubscribeEnded?.invoke(); unsubscribeEnded = null
         SipRuntime.setUiVisible(this,false)
-        if (phone != null) overlay.show()
         super.onStop()
     }
 
@@ -251,8 +277,8 @@ class MainActivity : Activity() {
     private fun toast(msg: String) = Toast.makeText(this,msg,Toast.LENGTH_SHORT).show()
 
     private fun applyBottomClearance() {
-        root.setPadding(root.paddingLeft, root.paddingTop, root.paddingRight, if (phone != null) safeBottom + dp(8) else 0)
-        if (phone != null) return
+        root.setPadding(root.paddingLeft, root.paddingTop, root.paddingRight, if (hasCall) safeBottom + dp(8) else 0)
+        if (hasCall) return
         when (tab) {
             1 -> callsTab?.setBottomInset(safeBottom + dp(78))
             0, 2 -> screenPage?.let { page ->
@@ -267,7 +293,7 @@ class MainActivity : Activity() {
         scene = GlassScene(this)
         root = SwipeTabs(this)
         navigation = GlassNavigation(this) { index ->
-            if (phone == null && pending == null) {
+            if (!hasCall && pending == null) {
                 if (index != tab) show(index)
             }
         }
@@ -287,8 +313,8 @@ class MainActivity : Activity() {
         scene.overlays.addView(bottomBar, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         scene.bindBackdrop(navigation, 28f)
         scene.bindBackdrop(dialpadToggle, 23f)
-        root.canSwipe = { delta -> phone == null && pending == null && historyDialog == null && editor == null && tab + delta in 0..2 }
-        root.switch = { delta -> if (tab + delta in 0..2 && phone == null && pending == null) show(tab + delta) }
+        root.canSwipe = { delta -> !hasCall && pending == null && historyDialog == null && editor == null && tab + delta in 0..2 }
+        root.switch = { delta -> if (tab + delta in 0..2 && !hasCall && pending == null) show(tab + delta) }
         root.progress = { offset -> navigation.setPagePosition(tab + offset) }
         root.settled = { navigation.select(tab, true) }
         fun applyInsets(i: WindowInsets) {
@@ -306,11 +332,13 @@ class MainActivity : Activity() {
         scene.requestApplyInsets()
         val savedTab = state?.getInt("tab") ?: 1
         tab = if (state != null && state.getInt("tabSchema", 1) < 2) when (savedTab) { 3 -> 2; 2 -> 1; else -> savedTab } else savedTab.coerceIn(0, 2)
+        pendingAnswerId = state?.getString("pendingAnswerId")
+        answerPermissionRequested = state?.getBoolean("answerPermissionRequested") ?: false
         digits = state?.getString("digits") ?: ""
         callsState = CallsState(state?.getString("callsDigits") ?: digits, state?.getBoolean("callsCollapsed") ?: false,
             state?.getString("callsFirstEntryId"), state?.getInt("callsFirstOffsetPx") ?: 0)
         show(tab)
-        if (state == null && intent.action != QUICK_CALL) permissionCheck.firstLaunch()
+        if (state == null && intent.action != QUICK_CALL && intent.action !in listOf(CallIntents.OPEN, CallIntents.ANSWER, CallIntents.DECLINE)) permissionCheck.firstLaunch()
         if (state == null && !intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) consume(intent)
     }
@@ -321,10 +349,10 @@ class MainActivity : Activity() {
         val rotated = config.orientation != lastConfig.orientation || config.screenWidthDp != lastConfig.screenWidthDp || config.screenHeightDp != lastConfig.screenHeightDp
         lastConfig.setTo(config)
         if (themeChanged) {
-            if (phone == null && pending == null) recreate() else pendingTheme = true
+            if (!hasCall && pending == null) recreate() else pendingTheme = true
         } else if (rotated) {
             root.requestApplyInsets()
-            if (phone == null && pending == null && editor == null && historyDialog == null && tab in 1..2) show(tab)
+            if (!hasCall && pending == null && editor == null && historyDialog == null && tab in 1..2) show(tab)
         }
     }
 
@@ -337,24 +365,55 @@ class MainActivity : Activity() {
         out.putString("callsFirstEntryId",live.firstEntryId)
         out.putInt("callsFirstOffsetPx",live.firstOffsetPx)
         out.putString("digits",live.digits)
+        out.putString("pendingAnswerId",pendingAnswerId)
+        out.putBoolean("answerPermissionRequested",answerPermissionRequested)
         super.onSaveInstanceState(out)
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         consume(intent)
     }
+    override fun onPostResume() {
+        super.onPostResume()
+        resumed = true
+        if (!answerPermissionRequested) pendingAnswerId?.let { requestAnswer(it) }
+    }
+    override fun onPause() {
+        resumed = false
+        super.onPause()
+    }
     private fun consume(intent: Intent) {
-        if (phone != null || pending != null) { toast(getString(R.string.calling)); return }
-        when (intent.action) {
-            OPEN_CONTACTS -> show(0)
-            QUICK_CALL -> {
-                intent.action = null
-                val id = intent.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID,-1)
-                if (id !in PickupWidget.ids(this)) return
-                val c = store.selected(id) ?: return
-                dial(c.dial(store.read()),c.name)
+        val action = intent.action
+        when (action) {
+            CallIntents.OPEN -> { intent.action = null; renderCall(SipRuntime.currentCall()) }
+            CallIntents.ANSWER -> { pendingAnswerId = CallIntents.id(intent); intent.action = null }
+            CallIntents.DECLINE -> { CallIntents.id(intent)?.let { SipRuntime.decline(it) }; intent.action = null }
+            OPEN_CONTACTS, QUICK_CALL -> {
+                if (hasCall || pending != null) { toast(getString(R.string.calling)); return }
+                if (action == OPEN_CONTACTS) show(0) else {
+                    intent.action = null
+                    val id = intent.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID,-1)
+                    if (id !in PickupWidget.ids(this)) return
+                    val c = store.selected(id) ?: return
+                    dial(c.dial(store.read()),c.name)
+                }
             }
         }
+    }
+    private fun requestAnswer(id: String) {
+        if (SipRuntime.currentCall()?.takeIf { it.id == id && it.phase == CallPhase.RINGING } == null) {
+            pendingAnswerId = null
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingAnswerId = id
+            answerPermissionRequested = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), PermissionCheck.ANSWER)
+            return
+        }
+        pendingAnswerId = null
+        if (!SipRuntime.answer(id)) toast(getString(R.string.answer_failed))
     }
     private fun updateDialpadToggle() {
         dialpadToggle.setColorFilter(if (callsState.collapsed) ink else green)
@@ -379,7 +438,7 @@ class MainActivity : Activity() {
         root.removeAllViews()
         badge = null
         root.setBackgroundColor(Color.TRANSPARENT)
-        bottomBar.visibility = if (phone == null) View.VISIBLE else View.GONE
+        bottomBar.visibility = if (!hasCall) View.VISIBLE else View.GONE
         dialpadToggle.visibility = if (tab == 1) View.VISIBLE else View.INVISIBLE
         dialpadToggle.isEnabled = tab == 1
         dialpadToggle.isClickable = tab == 1
@@ -396,8 +455,7 @@ class MainActivity : Activity() {
                 override fun showConnectionStatus() = connectionDialog.show()
                 override fun openEntry(entry: Entry, changed: (Entry) -> Unit) {
                     val title = if (entry.pickup) getString(R.string.pickup_call) else entry.title
-                    val label = when (entry.result) { "cancelled" -> R.string.cancelled; "interrupted" -> R.string.interrupted; else -> R.string.unanswered }
-                    val status = if (entry.result == "connected") android.text.format.DateUtils.formatElapsedTime(entry.seconds) else getString(label)
+                    val status = entry.statusText(this@MainActivity)
                     entryDialog(entry, title, status, history.file(entry).length() > 44, changed)
                 }
                 override fun stateChanged(state: CallsState) { callsState = state; digits = state.digits; updateDialpadToggle() }
@@ -416,7 +474,7 @@ class MainActivity : Activity() {
         }
         applyBottomClearance()
         val incoming = if (tab == 1) callsTab?.root else screenPage?.parent as? View
-        if (previous != tab && phone == null && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+        if (previous != tab && !hasCall && android.animation.ValueAnimator.areAnimatorsEnabled()) {
             incoming?.apply {
                 alpha = 0.25f
                 translationX = dp(if (previous < tab) 22 else -22).toFloat()
@@ -884,7 +942,7 @@ class MainActivity : Activity() {
             testing = null
             testButton = null
             if (editor === d) editor = null
-            if (phone == null && pending == null && !isDestroyed && !isFinishing) {
+            if (!hasCall && pending == null && !isDestroyed && !isFinishing) {
                 show(tab)
                 register()
             }
@@ -1078,14 +1136,14 @@ class MainActivity : Activity() {
         form.put(header)
         if (title != e.number) form.put(text(e.number,16,ink))
         val date = java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm",java.util.Locale.getDefault()).format(java.util.Date(e.time))
-        form.put(text("$date  ·  $status",14,gray),32)
+        form.put(text("$date  ·  ${getString(e.directionLabel())}  ·  ${e.statusText(this)}",14,gray),32)
         val note = noteEditor(e.note)
         form.put(note)
         val dialog = AlertDialog.Builder(this)
             .setView(ScrollView(this).apply { addView(form) })
             .create().apply { setCanceledOnTouchOutside(true) }
         val controls = row()
-        controls.cell(icon(R.drawable.ic_call,getString(R.string.call_back,e.number)) {
+        if (e.canCallBack()) controls.cell(icon(R.drawable.ic_call,getString(R.string.call_back,e.number)) {
             dialog.dismiss()
             dial(e.number,title)
         },48)
@@ -1203,8 +1261,8 @@ class MainActivity : Activity() {
     }
 
     private fun dial(number: String, title: String, fromPad: Boolean = false) {
-        if (phone != null || pending != null) { toast(getString(R.string.calling)); return }
         updates.cancel()
+        if (hasCall || pending != null) { toast(getString(R.string.calling)); return }
         val s = store.read()
         if (store.unreadable) { show(2); toast(getString(R.string.resave_password)); return }
         s.error()?.let { toast(getString(it)); if (editor == null) configure(true); return }
@@ -1215,311 +1273,195 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),1)
             return
         }
-        overlay.update(getString(R.string.calling),0L)
-        var entry = history.begin(title,number,false)
-        var openNote: EditText? = null
-        var callNoteDialog: AlertDialog? = null
-        var keypadDialog: AlertDialog? = null
-        val automatic = history.automatic
-        val audio = history.capture(entry)
-        callsBack?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
-        callsBack = null
+        if (!SipRuntime.dial(this,s,number,title,fromPad)) toast(getString(R.string.calling))
+    }
+
+    private fun renderCall(call: CallUi?) {
+        if (call == null) {
+            if (renderedCallId == null) return
+            renderedCallId = null
+            callLayoutListener?.let { root.removeOnLayoutChangeListener(it) }; callLayoutListener = null
+            updateCallUi = null
+            callNoteDialog?.dismiss(); callNoteDialog = null
+            keypadDialog?.dismiss(); keypadDialog = null
+            audioDialog?.dismiss(); audioDialog = null
+            routeChanged = null
+            callBack?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }; callBack = null
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            scene.bindBackdrop(navigation,28f); scene.bindBackdrop(dialpadToggle,23f)
+            if (pendingTheme) recreate() else show(tab)
+            return
+        }
+        val ringing = call.phase == CallPhase.RINGING
+        if (renderedCallId == call.id && renderedRinging == ringing) {
+            updateCallUi?.invoke(call)
+            return
+        }
+        callNoteDialog?.dismiss(); callNoteDialog = null
+        keypadDialog?.dismiss(); keypadDialog = null
+        audioDialog?.dismiss(); audioDialog = null
+        callLayoutListener?.let { root.removeOnLayoutChangeListener(it) }; callLayoutListener = null
+        callBack?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+        callsBack?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }; callsBack = null
         callsTab?.dispose(); callsTab = null
-        screenPage = null
+        historyDialog?.dismiss(); editor?.dismiss(); stopPlayer()
         contactsFab?.let { scene.unbindBackdrop(it); scene.overlays.removeView(it) }; contactsFab = null
-        scene.unbindBackdrop(navigation)
-        scene.unbindBackdrop(dialpadToggle)
+        scene.unbindBackdrop(navigation); scene.unbindBackdrop(dialpadToggle)
+        renderedCallId = call.id; renderedRinging = ringing
         bottomBar.visibility = View.GONE
         scene.setAmbientActive(false)
-        root.removeAllViews()
-        root.enabledForTabs = false
-        root.setPadding(root.paddingLeft, root.paddingTop, root.paddingRight, safeBottom + dp(8))
+        root.removeAllViews(); root.enabledForTabs = false
+        applyBottomClearance()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(0,lightBars)
+        val bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(0,bars)
         root.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(0xff195d59.toInt(),0xff103d40.toInt(),0xff0c272e.toInt()))
         val pale = 0xffb7e9de.toInt()
         val panel = 0x2cffffff
-        fun center(label: String,size: Int,color: Int = Color.WHITE,bold: Boolean = false) =
+        fun center(label: String, size: Int, color: Int = Color.WHITE, bold: Boolean = false) =
             text(label,size,color,bold).apply { gravity = Gravity.CENTER }
-        val state = center(getString(R.string.calling_progress),16,pale)
-        val clock = Chronometer(this).apply {
-            gravity = Gravity.CENTER
-            textSize = 20f
-            setTextColor(pale)
-            typeface = Typeface.MONOSPACE
-            visibility = View.GONE
-        }
         val content = column().apply { gravity = Gravity.CENTER_HORIZONTAL }
         root.put(ScrollView(this).apply { isFillViewport = true; addView(content) },0,1f)
-        val account = center("${s.serverLabel}   ·   ${s.user}",14,pale)
-        content.put(account,54)
-        content.put(View(this),0,1f)
+        val account = center(call.accountLabel,14,pale)
+        content.put(account,54); content.put(View(this),0,1f)
         val avatar = FrameLayout(this).apply {
             background = shape(0x143ce1bb,90)
-            val inner = ImageView(this@MainActivity).apply {
-                background = shape(0x285ff7d8,80)
-                setPadding(dp(23),dp(23),dp(23),dp(23))
-                setImageResource(R.drawable.ic_call)
-                setColorFilter(0xffadffea.toInt())
-            }
-            addView(inner,FrameLayout.LayoutParams(dp(88),dp(88),Gravity.CENTER))
+            addView(ImageView(this@MainActivity).apply {
+                background = shape(0x285ff7d8,80); setPadding(dp(23),dp(23),dp(23),dp(23))
+                setImageResource(R.drawable.ic_call); setColorFilter(0xffadffea.toInt())
+            },FrameLayout.LayoutParams(dp(88),dp(88),Gravity.CENTER))
         }
         content.addView(avatar,dp(108),dp(108))
-        val name = center(title,30).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
-        val numberLabel = center(number,16,pale)
-        content.put(name,60)
-        content.put(numberLabel,30)
-        content.put(state,44)
-        content.put(clock,44)
-        val recordingBadge = center(getString(R.string.recording),14,Color.WHITE,true).apply { visibility = View.GONE }
-        content.put(recordingBadge)
+        val name = center(call.entry.title,30).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+        val number = center(call.entry.number,16,pale)
+        val status = center("",16,pale)
+        val clock = Chronometer(this).apply { gravity = Gravity.CENTER; textSize = 20f; setTextColor(pale); typeface = Typeface.MONOSPACE }
+        val recordingBadge = center(getString(R.string.recording),14,Color.WHITE,true)
+        content.put(name,60); content.put(number,30); content.put(status,44); content.put(clock,44); content.put(recordingBadge)
         content.put(View(this),0,1.75f)
         val controls = column()
-        fun controlBackground(color: Int) = LiquidGlass.ripple(this, GlassRole.CALL_CONTROL, 48f, color)
-        val upper = row()
-        val lower = row()
-        fun LinearLayout.control(id: Int, label: Int, size: Int = 62, color: Int = panel,
-                                 action: (ImageButton) -> Unit): ImageButton {
+        val upper = row(); val lower = row()
+        fun background(color: Int) = LiquidGlass.ripple(this,GlassRole.CALL_CONTROL,48f,color)
+        fun LinearLayout.control(id: Int, label: Int, size: Int = 62, color: Int = panel, action: (ImageButton) -> Unit): ImageButton {
             val cell = FrameLayout(this@MainActivity)
-            val button = icon(id,getString(label),Color.WHITE,color,action).apply {
-                background = controlBackground(color)
-            }
+            val button = icon(id,getString(label),Color.WHITE,color,action).apply { background = background(color) }
             cell.addView(button,FrameLayout.LayoutParams(dp(size),dp(size),Gravity.CENTER))
-            put(cell,if (this === upper) 64 else 78,1f)
+            put(cell,if (size == 78) 90 else 78,1f)
             return button
         }
-        fun toggle(v: ImageButton,on: Boolean,description: String) {
-            v.isSelected = on
-            v.setColorFilter(if (on) 0xff103d40.toInt() else Color.WHITE)
-            v.background = controlBackground(if (on) Color.WHITE else panel)
-            v.contentDescription = description
-            v.tooltipText = description
+        fun toggle(button: ImageButton, on: Boolean, description: String) {
+            button.isSelected = on; button.setColorFilter(if (on) 0xff103d40.toInt() else Color.WHITE)
+            button.background = background(if (on) Color.WHITE else panel)
+            button.contentDescription = description; button.tooltipText = description
         }
-        val mute = upper.control(R.drawable.ic_mic,R.string.mute) {
-            val on = !it.isSelected
-            if (phone?.mute(on) == true) {
-                toggle(it,on,if (on) getString(R.string.unmute) else getString(R.string.mute))
-                it.setImageResource(if (on) R.drawable.ic_muted else R.drawable.ic_mic)
+        var mute: ImageButton? = null; var record: ImageButton? = null; var note: ImageButton? = null
+        var device: ImageButton? = null; var keypad: ImageButton? = null
+        var noteDot: View? = null
+        if (ringing) {
+            lower.control(R.drawable.ic_hangup,R.string.decline,78,getColor(R.color.call_red)) { SipRuntime.decline(call.id) }
+            lower.control(R.drawable.ic_call,R.string.answer,78,green) { requestAnswer(call.id) }
+        } else {
+            mute = upper.control(R.drawable.ic_mic,R.string.mute) { SipRuntime.setMuted(call.id,!it.isSelected) }
+            record = upper.control(R.drawable.ic_record,R.string.recording) {
+                if (!SipRuntime.toggleRecording(call.id)) toast(getString(R.string.record_failed))
             }
-        }
-        mute.isEnabled = false
-        mute.alpha = 0.55f
-        val record = upper.control(R.drawable.ic_record,R.string.recording) {}
-        lateinit var noteButton: ImageButton
-        noteButton = upper.control(R.drawable.ic_note,R.string.note) {
-            if (callNoteDialog != null) return@control
-            val note = noteEditor(entry.note)
-            openNote = note
-            val form = column().apply {
-                setPadding(dp(22),dp(8),dp(22),0)
-                put(note)
+            val noteButton = upper.control(R.drawable.ic_note,R.string.note) {
+                if (callNoteDialog != null) return@control
+                val current = SipRuntime.currentCall()?.takeIf { it.id == call.id } ?: return@control
+                val editor = noteEditor(current.entry.note)
+                editor.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { SipRuntime.updateNote(call.id,s?.toString() ?: "") }
+                    override fun afterTextChanged(s: android.text.Editable?) {}
+                })
+                val form = column().apply { setPadding(dp(22),dp(8),dp(22),0); put(editor) }
+                val dialog = AlertDialog.Builder(this).setTitle(R.string.note).setView(ScrollView(this).apply { addView(form) }).setPositiveButton(R.string.save,null).create()
+                dialog.setOnDismissListener { if (callNoteDialog === dialog) callNoteDialog = null }
+                callNoteDialog = dialog; dialog.show(); LiquidGlass.styleDialog(dialog); editor.requestFocus()
             }
-            val dialog = AlertDialog.Builder(this).setTitle(R.string.note)
-                .setView(ScrollView(this).apply { addView(form) }).setPositiveButton(R.string.save,null).create()
-            dialog.setOnDismissListener {
-                if (openNote === note) {
-                    val value = note.text.toString()
-                    if (value != entry.note) {
-                        entry = entry.copy(note=value)
-                        history.save(entry)
-                    }
-                    openNote = null
-                    noteButton.contentDescription = getString(if (entry.note.isNotBlank()) R.string.note_present else R.string.note)
-                    noteButton.tooltipText = noteButton.contentDescription
-                    noteButton.setColorFilter(if (entry.note.isNotBlank()) pale else Color.WHITE)
-                }
-                callNoteDialog = null
+            note = noteButton
+            noteDot = View(this).apply {
+                background = shape(pale,8)
+                visibility = View.GONE
             }
-            callNoteDialog = dialog
-            note.requestFocus()
-            dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-            dialog.show()
-            LiquidGlass.styleDialog(dialog)
-        }
-        val device = lower.control(R.drawable.ic_headset,R.string.audio_route) { audioDevices() }
-        routeChanged = {
-            phone?.let { active ->
-                device.setImageResource(active.outputIconRes)
-                val route = runCatching { active.audioOutputs().firstOrNull { it.selected }?.label }.getOrNull()
-                toggle(device,active.speakerEnabled,listOfNotNull(getString(R.string.audio_route),route).joinToString(" · "))
-            }
-        }
-        lower.control(R.drawable.ic_hangup,R.string.hangup,78,getColor(R.color.call_red)) { phone?.end() }
-        val keypad = lower.control(R.drawable.ic_dialpad,R.string.call_keypad) {
-            if (keypadDialog != null) return@control
-            val keys = column().apply { setPadding(dp(16),0,dp(16),dp(8)) }
-            for (line in listOf("123","456","789","*0#")) {
-                val keyRow = row()
-                for (digit in line) {
-                    keyRow.cell(button(digit.toString(),mint,green,22) {
-                        if (phone?.sendDtmf(digit) != true) toast(getString(R.string.tone_failed))
+            (noteButton.parent as FrameLayout).addView(noteDot,FrameLayout.LayoutParams(dp(8),dp(8),Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(8); marginEnd = dp(18)
+            })
+            device = lower.control(R.drawable.ic_headset,R.string.audio_route) { audioDevices() }
+            lower.control(R.drawable.ic_hangup,R.string.hangup,78,getColor(R.color.call_red)) { SipRuntime.hangup(call.id) }
+            keypad = lower.control(R.drawable.ic_dialpad,R.string.call_keypad) {
+                if (keypadDialog != null) return@control
+                val keys = column().apply { setPadding(dp(16),0,dp(16),dp(8)) }
+                for (line in listOf("123","456","789","*0#")) {
+                    val keyRow = row()
+                    for (digit in line) keyRow.cell(button(digit.toString(),mint,green,22) {
+                        if (SipRuntime.phone(call.id)?.sendDtmf(digit) != true) toast(getString(R.string.tone_failed))
                     },48)
+                    keys.put(keyRow)
                 }
-                keys.put(keyRow)
+                val dialog = AlertDialog.Builder(this).setTitle(R.string.call_keypad).setView(ScrollView(this).apply { addView(keys) }).setPositiveButton(android.R.string.ok,null).create()
+                dialog.setOnDismissListener { if (keypadDialog === dialog) keypadDialog = null }
+                keypadDialog = dialog; dialog.show(); LiquidGlass.styleDialog(dialog)
             }
-            val dialog = AlertDialog.Builder(this).setTitle(R.string.call_keypad)
-                .setView(ScrollView(this).apply { addView(keys) }).setPositiveButton(android.R.string.ok,null).create()
-            dialog.setOnDismissListener { keypadDialog = null }
-            keypadDialog = dialog
-            dialog.show()
-            LiquidGlass.styleDialog(dialog)
         }
-        keypad.isEnabled = false
-        keypad.alpha = 0.55f
-        controls.put(upper)
-        val gap = View(this)
-        controls.put(gap,34)
+        if (!ringing) controls.put(upper)
+        val gap = View(this); if (!ringing) controls.put(gap,34)
         controls.put(lower)
-        // Both rows share the same three columns, even on wide screens.
-        val grid = FrameLayout(this)
-        grid.addView(controls,FrameLayout.LayoutParams(-1,-2,Gravity.CENTER))
-        root.put(grid)
-        val bottom = View(this)
-        root.put(bottom,0,0.28f)
+        val grid = FrameLayout(this); grid.addView(controls,FrameLayout.LayoutParams(-1,-2,Gravity.CENTER)); root.put(grid)
+        val bottom = View(this); root.put(bottom,0,0.28f)
         fun fitCall(width: Int) {
             val compact = landscape || resources.configuration.screenHeightDp < 480 || resources.configuration.fontScale >= 1.3f
             avatar.visibility = if (compact || resources.configuration.screenHeightDp < 630) View.GONE else View.VISIBLE
             account.visibility = if (compact) View.GONE else View.VISIBLE
-            numberLabel.visibility = if (compact || title == number) View.GONE else View.VISIBLE
-            name.text = if (compact && title != number) "$title  ·  $number" else title
+            number.visibility = if (compact || call.entry.title == call.entry.number) View.GONE else View.VISIBLE
+            name.text = if (compact && call.entry.title != call.entry.number) "${call.entry.title}  ·  ${call.entry.number}" else call.entry.title
             name.textSize = if (compact) 20f else 30f
             name.minimumHeight = dp(if (compact) 34 else 60)
             name.layoutParams = name.layoutParams.apply { height = dp(if (compact) 34 else 60) }
             if (width > 0) controls.layoutParams = controls.layoutParams.apply { this.width = minOf(width,dp(356)) }
-            gap.layoutParams = gap.layoutParams.apply { height = dp(if (compact) 4 else 34) }
+            if (!ringing) gap.layoutParams = gap.layoutParams.apply { height = dp(if (compact) 4 else 34) }
             bottom.visibility = if (compact) View.GONE else View.VISIBLE
         }
         fitCall(0)
-        val callLayoutListener = View.OnLayoutChangeListener { _,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom ->
-            if (right-left != oldRight-oldLeft || bottom-top != oldBottom-oldTop)
-                grid.post { if (grid.isAttachedToWindow) fitCall(grid.width) }
+        callLayoutListener = View.OnLayoutChangeListener { _,l,t,r,b,ol,ot,orr,ob ->
+            if (r-l != orr-ol || b-t != ob-ot) grid.post { if (grid.isAttachedToWindow) fitCall(grid.width) }
+        }.also { root.addOnLayoutChangeListener(it); grid.addOnLayoutChangeListener(it) }
+        callBack = android.window.OnBackInvokedCallback { moveTaskToBack(true) }.also {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,it)
         }
-        root.addOnLayoutChangeListener(callLayoutListener)
-        grid.addOnLayoutChangeListener(callLayoutListener)
-        var connectedAt = 0L
-        val back = android.window.OnBackInvokedCallback { moveTaskToBack(true) }
-        onBackInvokedDispatcher.registerOnBackInvokedCallback(
-            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,back)
-        var stopped = false
-        var failed = automatic && audio == null
-        fun finishAudio() {
-            if (audio == null || stopped) return
-            stopped = true
-            failed = audio.length() <= 44
-            history.finishCapture(audio) { ok ->
-                if (ok) runOnUiThread {
-                    if (!isDestroyed && tab == 1 && historyDialog == null && phone == null && player == null) callsTab?.refreshHistory()
-                } else runOnUiThread {
-                    if (!isDestroyed) toast(getString(R.string.aac_failed))
-                }
-            }
+        updateCallUi = { current ->
+            status.text = current.status.ifBlank { if (current.phase == CallPhase.RINGING) getString(R.string.incoming_call) else "" }
+            status.visibility = if (current.connectedAt > 0L) View.GONE else View.VISIBLE
+            clock.visibility = if (current.connectedAt > 0L) View.VISIBLE else View.GONE
+            if (current.connectedAt > 0L) { clock.base = current.connectedAt; clock.start() } else clock.stop()
+            recordingBadge.visibility = if (current.recording) View.VISIBLE else View.GONE
+            mute?.let { toggle(it,current.muted,getString(if (current.muted) R.string.unmute else R.string.mute)); it.setImageResource(if (current.muted) R.drawable.ic_muted else R.drawable.ic_mic); it.isEnabled = current.streamsReady; it.alpha = if (it.isEnabled) 1f else 0.55f }
+            record?.let { it.isEnabled = current.recording || current.canRecord; it.alpha = if (it.isEnabled) 1f else 0.55f; it.setImageResource(if (current.recording) R.drawable.ic_stop else R.drawable.ic_record); it.setColorFilter(if (current.recording) getColor(R.color.call_red) else Color.WHITE); it.background = background(if (current.recording) Color.WHITE else panel); it.contentDescription = getString(if (current.recording) R.string.record_active else if (current.recordingStopped) R.string.record_stopped else R.string.start_recording); it.tooltipText = it.contentDescription }
+            noteDot?.visibility = if (current.entry.note.isNotBlank()) View.VISIBLE else View.GONE
+            note?.let { it.contentDescription = getString(if (current.entry.note.isNotBlank()) R.string.note_present else R.string.note); it.tooltipText = it.contentDescription; it.setColorFilter(if (current.entry.note.isNotBlank()) pale else Color.WHITE) }
+            keypad?.let { it.isEnabled = current.streamsReady; it.alpha = if (it.isEnabled) 1f else 0.55f; if (!it.isEnabled) keypadDialog?.dismiss() }
+            routeChanged = { SipRuntime.phone(call.id)?.let { active -> device?.let { button -> button.setImageResource(active.outputIconRes); val route = runCatching { active.audioOutputs().firstOrNull { it.selected }?.label }.getOrNull(); toggle(button,active.speakerEnabled,listOfNotNull(getString(R.string.audio_route),route).joinToString(" · ")) } } }
+            routeChanged?.invoke()
         }
-        var recorded = false
-        fun updateRecordButton() {
-            val active = phone?.isRecording == true
-            record.isEnabled = active || (!stopped && audio != null && phone?.streamsReady == true)
-            record.alpha = if (record.isEnabled) 1f else 0.55f
-            recordingBadge.visibility = if (active) View.VISIBLE else View.GONE
-            record.isSelected = active
-            record.setImageResource(if (active) R.drawable.ic_stop else R.drawable.ic_record)
-            record.setColorFilter(if (active) getColor(R.color.call_red) else Color.WHITE)
-            record.background = controlBackground(if (active) Color.WHITE else panel)
-            record.contentDescription = getString(when {
-                active -> R.string.record_active
-                stopped -> R.string.record_stopped
-                else -> R.string.start_recording
-            })
-            record.tooltipText = record.contentDescription
-        }
-        updateRecordButton()
-        record.setOnClickListener {
-            val activePhone = phone ?: return@setOnClickListener
-            if (activePhone.isRecording) {
-                activePhone.stopRecording()
-                finishAudio()
-            } else if (activePhone.startRecording()) {
-                recorded = true
-            } else toast(getString(R.string.record_failed))
-            updateRecordButton()
-            overlay.update(state.text.toString(),connectedAt,activePhone.isRecording)
-            CallService.update(this,entry.id,getString(R.string.in_call),true,activePhone.isRecording)
-        }
-        phone = Phone(applicationContext,SipRuntime.session(this),audio,automatic,{ routeChanged?.invoke() },{ msg,connected ->
-            state.text = msg
-            if (connected && connectedAt == 0L) {
-                connectedAt = SystemClock.elapsedRealtime()
-                state.visibility = View.GONE
-                clock.visibility = View.VISIBLE
-                clock.base = connectedAt
-                clock.start()
-            }
-            if (connected) {
-                routeChanged?.invoke()
-                recorded = recorded || phone?.isRecording == true
-            }
-            mute.isEnabled = connected && phone != null
-            mute.alpha = if (mute.isEnabled) 1f else 0.55f
-            keypad.isEnabled = phone?.streamsReady == true
-            keypad.alpha = if (keypad.isEnabled) 1f else 0.55f
-            if (!keypad.isEnabled) keypadDialog?.dismiss()
-            updateRecordButton()
-            overlay.update(msg,connectedAt,phone?.isRecording == true)
-            CallService.update(this,entry.id,msg,connected,phone?.isRecording == true)
-        }, { reason,cancelled ->
-            overlay.hide()
-            // Dismiss callbacks are asynchronous. Include any open draft in the final history write.
-            openNote?.let { entry = entry.copy(note=it.text.toString()) }
-            openNote = null
-            (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(window.decorView.windowToken,0)
-            callNoteDialog?.dismiss()
-            keypadDialog?.dismiss()
-            audioDialog?.dismiss()
-            audioDialog = null
-            routeChanged = null
-            CallService.finish(this,entry.id)
-            clock.stop()
-            val seconds = if (connectedAt == 0L) 0 else (SystemClock.elapsedRealtime()-connectedAt)/1000
-            val result = when {
-                connectedAt != 0L -> "connected"
-                cancelled -> "cancelled"
-                else -> "unanswered"
-            }
-            history.save(entry.copy(seconds=seconds,result=result))
-            finishAudio()
-            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(back)
-            root.removeOnLayoutChangeListener(callLayoutListener)
-            grid.removeOnLayoutChangeListener(callLayoutListener)
-            phone = null
-            SipRuntime.setCallActive(this,false)
-            if (!isDestroyed && !isFinishing) {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                scene.bindBackdrop(navigation, 28f)
-                scene.bindBackdrop(dialpadToggle, 23f)
-                if (fromPad && connectedAt != 0L) { digits = ""; callsState = callsState.copy(digits = "") }
-                if (pendingTheme) recreate() else show(tab)
-                toast(if (connectedAt != 0L && (automatic || recorded) && (failed || !recorded)) "$reason · ${getString(R.string.recording_not_saved)}" else reason)
-            }
-        })
-        applyBottomClearance()
-        val currentPhone = checkNotNull(phone)
-        SipRuntime.setCallActive(this,true)
-        runCatching {
-            CallService.begin(this,entry.id,currentPhone) { ok ->
-                if (phone !== currentPhone) return@begin
-                if (ok) currentPhone.dial(s,number)
-                else currentPhone.end(getString(R.string.service_failed))
-            }
-        }.onFailure {
-            currentPhone.end(getString(R.string.service_failed))
-        }
+        updateCallUi?.invoke(call)
     }
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code,names,results)
+        if (code == PermissionCheck.ANSWER) {
+            answerPermissionRequested = false
+            val id = pendingAnswerId
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                if (id != null && resumed) requestAnswer(id)
+            } else {
+                pendingAnswerId = null
+                toast(getString(R.string.mic_required))
+            }
+            return
+        }
         if (code == PermissionCheck.BLUETOOTH) {
-            if (phone != null) {
+            if (hasCall) {
                 if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)
                     runCatching { phone?.refreshDevices() }.onFailure { toast(getString(R.string.audio_failed)) }
                 audioDevices()
@@ -1533,6 +1475,7 @@ class MainActivity : Activity() {
                 register()
             return
         }
+        if (code != 1) return
         val request = pending ?: return
         pending = null
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -1554,11 +1497,12 @@ class MainActivity : Activity() {
         scene.unbindBackdrop(navigation)
         scene.unbindBackdrop(dialpadToggle)
         contactsFab?.let { scene.unbindBackdrop(it) }
-        overlay.hide()
         unsubscribe?.invoke()
         unsubscribe = null
+        unsubscribeCall?.invoke(); unsubscribeCall = null
+        unsubscribeEnded?.invoke(); unsubscribeEnded = null
+        callBack?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
         SipRuntime.setUiVisible(this,false)
-        phone?.end()
         super.onDestroy()
     }
 }

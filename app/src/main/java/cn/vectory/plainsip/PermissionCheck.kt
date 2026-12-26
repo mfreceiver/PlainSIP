@@ -25,6 +25,7 @@ internal class PermissionCheck(private val activity: Activity) {
         const val INITIAL = 2
         const val REVIEW = 3
         const val BLUETOOTH = 4
+        const val ANSWER = 5
     }
 
     private val notifications = activity.getSystemService(NotificationManager::class.java)
@@ -54,6 +55,8 @@ internal class PermissionCheck(private val activity: Activity) {
         val rows = listOf(
             R.string.microphone to status(allowed(RECORD_AUDIO)),
             R.string.notifications to status(canNotify),
+            R.string.incoming_channel to status(notifications.areNotificationsEnabled() && notifications.getNotificationChannel(IncomingNotification.CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE),
+            R.string.full_screen_alerts to status(notifications.canUseFullScreenIntent()),
             R.string.network to if (needsLan) status(allowed(ACCESS_LOCAL_NETWORK)) else R.string.not_needed,
             R.string.bluetooth to status(allowed(BLUETOOTH_CONNECT)),
             R.string.overlay to status(Settings.canDrawOverlays(this)),
@@ -91,7 +94,7 @@ internal class PermissionCheck(private val activity: Activity) {
             }
             val leading = when (name) {
                 R.string.microphone -> R.drawable.ic_mic
-                R.string.notifications, R.string.persistent_channel -> R.drawable.ic_notify
+                R.string.notifications, R.string.persistent_channel, R.string.incoming_channel, R.string.full_screen_alerts -> R.drawable.ic_notify
                 R.string.network -> R.drawable.ic_server
                 R.string.bluetooth -> R.drawable.ic_bluetooth
                 R.string.overlay -> R.drawable.ic_overlay
@@ -123,6 +126,8 @@ internal class PermissionCheck(private val activity: Activity) {
             val help = when (name) {
                 R.string.microphone -> R.string.perm_help_mic
                 R.string.notifications -> R.string.perm_help_notify
+                R.string.incoming_channel -> R.string.perm_help_incoming
+                R.string.full_screen_alerts -> R.string.perm_help_full_screen
                 R.string.persistent_channel -> R.string.perm_help_persistent
                 R.string.network -> R.string.perm_help_network
                 R.string.bluetooth -> R.string.perm_help_bluetooth
@@ -157,6 +162,13 @@ internal class PermissionCheck(private val activity: Activity) {
                     open(when (name) {
                         R.string.notifications -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(Settings.EXTRA_APP_PACKAGE,packageName)
+                        R.string.incoming_channel -> {
+                            IncomingNotification.ensureChannel(activity)
+                            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE,packageName)
+                                .putExtra(Settings.EXTRA_CHANNEL_ID,IncomingNotification.CHANNEL)
+                        }
+                        R.string.full_screen_alerts -> Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,uri)
                         R.string.persistent_channel -> Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                             .putExtra(Settings.EXTRA_APP_PACKAGE,packageName)
                             .putExtra(Settings.EXTRA_CHANNEL_ID,"sip_registration")

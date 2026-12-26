@@ -29,6 +29,7 @@ class SipSession(private val context: Context, val changed: (Registration,String
     private var refreshPosted = false
     private var wasOffline = false
     internal var callActive = false
+    internal var onIncomingCall: ((Core, Call) -> Unit)? = null
     internal var testing = false
     private var measuredServer: Settings? = null
     private var metrics = RegistrationSnapshot(Registration.IDLE)
@@ -295,6 +296,7 @@ class SipSession(private val context: Context, val changed: (Registration,String
             core.isPushNotificationEnabled = false
             core.isVideoCaptureEnabled = false
             core.isVideoDisplayEnabled = false
+            core.disableCallRinging(true)
             core.maxCalls = 1
             check(core.setTransports(factory.createTransports().apply {
                 udpPort = -1
@@ -387,7 +389,10 @@ class SipSession(private val context: Context, val changed: (Registration,String
     }
 
     override fun onCallStateChanged(core: Core, call: Call, state: Call.State, message: String) {
-        if (state == Call.State.IncomingReceived) call.decline(Reason.Busy)
+        if (core !== engine || state != Call.State.IncomingReceived) return
+        val incoming = onIncomingCall
+        if (testing || incoming == null) call.decline(Reason.Busy)
+        else incoming(core, call)
     }
 
     fun close() {

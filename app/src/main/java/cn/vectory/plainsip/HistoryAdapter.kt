@@ -1,15 +1,13 @@
 package cn.vectory.plainsip
 
 import android.content.Context
-import android.graphics.Color
-import android.view.Gravity
 import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
 
 internal class HistoryAdapter(private val context: Context, private val scroll: ScrollView,
     private val container: LinearLayout, private val history: History, private val open: (Entry) -> Unit) {
@@ -36,17 +34,28 @@ internal class HistoryAdapter(private val context: Context, private val scroll: 
     }
     private fun bind(row: LinearLayout, entry: Entry) {
         row.removeAllViews()
-        val title = text(16f).apply { setTextColor(context.getColor(if (entry.result == "unanswered" || entry.result == "interrupted") R.color.danger else R.color.primary)); text = "${if (entry.pickup) "↙" else "↗"}  ${entry.title.ifBlank { entry.number }}${if (entry.favorite) "  ★" else ""}"; maxLines = 2 }
-        row.addView(title)
+        val color = when (entry.result) {
+            "missed", "unanswered" -> R.color.danger
+            "declined", "cancelled" -> R.color.warning
+            "connected" -> R.color.accent
+            "interrupted" -> R.color.interrupted
+            else -> R.color.secondary
+        }
+        val heading = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        heading.addView(ImageView(context).apply {
+            setImageResource(entry.historyIcon())
+            setColorFilter(context.getColor(color))
+            contentDescription = context.getString(entry.directionLabel())
+        }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(8) })
+        heading.addView(text(16f).apply {
+            setTextColor(context.getColor(color))
+            text = "${entry.title.ifBlank { entry.number }}${if (entry.favorite) "  ★" else ""}"
+            maxLines = 2
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(heading)
         val info = text(13f).apply {
             val date = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.time))
-            val duration = if (entry.seconds > 0) String.format(Locale.ROOT, "%d:%02d", entry.seconds / 60, entry.seconds % 60) else when (entry.result) {
-                "connected" -> context.getString(R.string.connected)
-                "cancelled" -> context.getString(R.string.cancelled)
-                "unanswered" -> context.getString(R.string.unanswered)
-                "interrupted" -> context.getString(R.string.interrupted)
-                else -> entry.result
-            }
+            val duration = entry.statusText(context)
             val hasRecording = recording.getOrPut(entry.id) { history.file(entry).length() > 44 }
             text = listOf(entry.number, duration, date, if (hasRecording) "●" else "").filter { it.isNotBlank() }.joinToString(" · ")
             if (hasRecording) contentDescription = "$text · ${context.getString(R.string.recording_present)}"

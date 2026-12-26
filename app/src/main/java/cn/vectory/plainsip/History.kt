@@ -8,7 +8,7 @@ import java.util.UUID
 
 data class Entry(val id: String, val time: Long, val title: String, val number: String,
                  val pickup: Boolean, val seconds: Long = 0, val result: String = "interrupted",
-                 val favorite: Boolean = false, val note: String = "")
+                 val favorite: Boolean = false, val note: String = "", val direction: String = "outgoing")
 
 internal const val MAX_RECORDING_MB = 100
 
@@ -24,14 +24,16 @@ class History(context: Context) {
         }
     }
 
-    fun begin(title: String, number: String, pickup: Boolean) =
-        Entry(UUID.randomUUID().toString(),System.currentTimeMillis(),title,number,pickup).also { save(it) }
+    fun begin(title: String, number: String, pickup: Boolean, direction: String = "outgoing",
+              result: String = "interrupted"): Entry =
+        Entry(UUID.randomUUID().toString(),System.currentTimeMillis(),title,number,pickup,
+            result = result,direction = direction).also { save(it) }
 
-    @Synchronized fun save(e: Entry) {
+    @Synchronized fun save(e: Entry, sync: Boolean = false) {
         val data = JSONObject().put("time",e.time).put("title",e.title).put("number",e.number)
             .put("pickup",e.pickup).put("seconds",e.seconds).put("result",e.result)
-        data.put("favorite",e.favorite).put("note",e.note)
-        prefs.edit { putString(e.id,data.toString()) }
+        data.put("favorite",e.favorite).put("note",e.note).put("direction",e.direction)
+        prefs.edit(commit = sync) { putString(e.id,data.toString()) }
     }
 
     fun entries() = prefs.all.mapNotNull { (key,value) ->
@@ -45,7 +47,7 @@ class History(context: Context) {
                 "未接通" -> "unanswered"
                 else -> result
             },
-            data.optBoolean("favorite"),data.optString("note",""))
+            data.optBoolean("favorite"),data.optString("note",""),data.optString("direction", "outgoing"))
     }.sortedByDescending { it.time }
 
     private fun wav(e: Entry) = File(folder,"${e.id}.wav")

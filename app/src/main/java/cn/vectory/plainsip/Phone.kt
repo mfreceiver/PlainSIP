@@ -6,10 +6,10 @@ import android.os.SystemClock
 import org.linphone.core.*
 
 /** One outbound call on the foreground SIP account. */
-class Phone(private val context: android.content.Context, private val session: SipSession, private val recording: java.io.File?,
+class Phone(private val context: android.content.Context, private val session: SipSession, private var recording: java.io.File?,
             private val automatic: Boolean, private val routeChanged: () -> Unit,
             private val status: (String, Boolean) -> Unit,
-            private val finished: (String, Boolean) -> Unit) : CoreListenerStub() {
+            private val finished: (String, Boolean) -> Unit) : CoreListenerStub(), CallHandle {
     private var engine: Core? = null
     private var call: Call? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -45,18 +45,50 @@ class Phone(private val context: android.content.Context, private val session: S
     }
     // In SDK 5.5.52 currentParams.isRecording can stay false during local WAV capture.
     @Suppress("DEPRECATION")
-    val isRecording get() = call?.isRecording == true
-    val streamsReady get() = call?.state == Call.State.StreamsRunning
-    fun startRecording(): Boolean {
+    override val isRecording get() = call?.isRecording == true
+    override val streamsReady get() = call?.state == Call.State.StreamsRunning
+    override fun startRecording(): Boolean {
         if (recording == null || !streamsReady || closing) return false
         call?.startRecording()
         return isRecording
     }
-    fun stopRecording() {
+    override fun stopRecording() {
         if (isRecording) call?.stopRecording()
     }
 
-    fun dial(s: Settings, number: String) {
+    override val isClosing get() = closing
+    override fun owns(candidate: Call) = call === candidate
+    override fun asPhone(): Phone = this
+
+    override fun attachIncoming(core: Core, incoming: Call) {
+        check(!closing && call == null)
+        engine = core
+        call = incoming
+        core.addListener(this)
+    }
+
+    override fun accept(audioFile: java.io.File?): Boolean {
+        val core = engine ?: return false
+        val active = call ?: return false
+        if (closing || active.dir != Call.Dir.Incoming || active.state != Call.State.IncomingReceived) return false
+        return try {
+            recording = audioFile
+            val params = checkNotNull(core.createCallParams(active))
+            if (audioFile != null) params.recordFile = audioFile.absolutePath
+            active.acceptWithParams(params) == 0
+        } catch (_: Exception) { false }
+    }
+
+    override fun decline(reason: Reason): Boolean {
+        val active = call ?: return false
+        if (closing || active.dir != Call.Dir.Incoming || active.state != Call.State.IncomingReceived) return false
+        val ok = try { active.decline(reason) == 0 } catch (_: Exception) { false }
+        if (!ok) return false
+        end(context.getString(R.string.declined))
+        return true
+    }
+
+    override fun dial(s: Settings, number: String) {
         if (closing) return
         handler.postDelayed(timeout,35000)
         if (!session.isReady(s)) status(context.getString(R.string.waiting_to_call), false)
@@ -81,7 +113,7 @@ class Phone(private val context: android.content.Context, private val session: S
             handler.removeCallbacks(timeout)
             handler.postDelayed(timeout,35000)
             val params = checkNotNull(core.createCallParams(null))
-            if (recording != null) params.recordFile = recording.absolutePath
+            recording?.let { params.recordFile = it.absolutePath }
             call = checkNotNull(core.inviteAddressWithParams(address,params))
             status(context.getString(R.string.calling_progress), false)
         } catch (e: Exception) {
@@ -90,7 +122,7 @@ class Phone(private val context: android.content.Context, private val session: S
     }
 
     override fun onCallStateChanged(core: Core, call: Call, state: Call.State, message: String) {
-        if (call.dir != Call.Dir.Outgoing || (this.call != null && this.call != call)) return
+        if (core !== engine || this.call !== call || call.dir !in listOf(Call.Dir.Incoming, Call.Dir.Outgoing)) return
         if (closing) return
         if (state != Call.State.StreamsRunning) clearTones()
         when (state) {
@@ -105,7 +137,7 @@ class Phone(private val context: android.content.Context, private val session: S
                 status(context.getString(R.string.in_call), true)
             }
             Call.State.Error -> end(context.getString(R.string.call_failed,call.errorInfo.protocolCode,call.reason))
-            Call.State.End -> end(context.getString(R.string.ended))
+            Call.State.End, Call.State.Released -> end(context.getString(R.string.ended))
             else -> if (connected) status(context.getString(R.string.in_call), true)
         }
     }
@@ -114,7 +146,7 @@ class Phone(private val context: android.content.Context, private val session: S
         if (!closing && core == engine) routeChanged()
     }
 
-    fun mute(on: Boolean): Boolean {
+    override fun mute(on: Boolean): Boolean {
         val active = call ?: return false
         if (closing) return false
         active.microphoneMuted = on
@@ -189,7 +221,7 @@ class Phone(private val context: android.content.Context, private val session: S
         return true
     }
 
-    fun end(reason: String? = null) {
+    override fun end(reason: String?) {
         if (closing) return
         closing = true
         clearTones()
@@ -200,7 +232,7 @@ class Phone(private val context: android.content.Context, private val session: S
         handler.post {
             engine?.let {
                 it.removeListener(this)
-                it.terminateAllCalls()
+                call?.let { active -> try { active.terminate() } catch (_: Exception) { } }
             }
             call = null
             engine = null

@@ -1,8 +1,10 @@
 package cn.vectory.plainsip
 
+import android.Manifest
 import android.app.*
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.IBinder
 import android.net.Uri
 import java.lang.ref.WeakReference
@@ -17,13 +19,17 @@ class CallService : Service() {
         private val pending = mutableMapOf<String, OngoingCall>()
 
         fun begin(context: Context, id: String, phone: Phone, onReady: ((Boolean) -> Unit)? = null) {
+            if (SipRuntime.currentCall()?.id != id ||
+                context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                onReady?.invoke(false); return
+            }
             val call = OngoingCall(id,WeakReference(phone),onReady)
             active = call
             pending[id] = call
             try {
-                context.startForegroundService(Intent(context,CallService::class.java).putExtra("call",id))
+                context.startService(Intent(context,CallService::class.java).putExtra("call",id))
             } catch (e: Exception) {
-                pending.remove(id)
+                if (pending[id] === call) pending.remove(id)
                 if (active === call) active = null
                 throw e
             }
@@ -40,11 +46,15 @@ class CallService : Service() {
         }
 
         fun finish(context: Context, id: String) {
-            if (active?.id != id) return
-            active = null
-            if (pending.isEmpty()) context.stopService(Intent(context,CallService::class.java))
+            val removed = pending.remove(id)
+            if (active?.id != id && removed == null) return
+            if (active?.id == id) active = null
+            removed?.onReady?.also { removed.onReady = null }?.invoke(false)
+            if (active == null && pending.isEmpty()) context.stopService(Intent(context,CallService::class.java))
         }
     }
+
+    private val owned = mutableSetOf<OngoingCall>()
 
     private class OngoingCall(val id: String, val phone: WeakReference<Phone>, var onReady: ((Boolean) -> Unit)? = null) {
         var started = false
@@ -82,15 +92,21 @@ class CallService : Service() {
             return START_NOT_STICKY
         }
         val id = intent?.getStringExtra("call")
-        val requested = id?.let { pending.remove(it) ?: OngoingCall(it,WeakReference<Phone>(null)) }
-        val call = active ?: requested
-        if (call == null) {
-            stopSelfResult(startId)
+        val requested = id?.let { pending.remove(it) }
+        val call = requested?.takeIf { active === it }
+        if (call == null || SipRuntime.currentCall()?.id != call.id ||
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            if (call != null) {
+                if (active === call) active = null
+                call.onReady?.also { call.onReady = null }?.invoke(false)
+            }
+            if (active == null && pending.isEmpty()) stopSelfResult(startId)
             return START_NOT_STICKY
         }
         val channel = NotificationChannel(CHANNEL,getString(R.string.call_status),NotificationManager.IMPORTANCE_LOW)
         channel.setShowBadge(false)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        owned.add(call)
         val promoted = try {
             startForeground(ID,call.notification(this))
             true
@@ -98,6 +114,7 @@ class CallService : Service() {
             false
         }
         if (!promoted) {
+            owned.remove(call)
             if (active === call) active = null
             call.onReady?.also { call.onReady = null }?.invoke(false)
             if (active == null && pending.isEmpty()) stopSelfResult(startId)
@@ -112,7 +129,14 @@ class CallService : Service() {
     }
 
     override fun onDestroy() {
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        val dying = active?.takeIf { it in owned }
+        if (dying != null) {
+            active = null
+            dying.onReady?.also { dying.onReady = null }?.invoke(false)
+            if (dying.started) SipRuntime.hangup(dying.id)
+        }
+        owned.clear()
+        if (active == null) stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null

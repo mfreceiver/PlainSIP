@@ -4,7 +4,7 @@
 
 [English](README.en.md) · [下载](https://github.com/mfreceiver/PlainSIP/releases/latest) · [隐私说明](PRIVACY.md) · [更新记录](CHANGELOG.md) · [路线图](ROADMAP.md) · [待办](TODO.md)
 
-面向可信网络和局域网 PBX 的轻量 Android SIP 电话，用于主动外呼和手动抢接。单账号默认仅在前台注册，空闲时退到后台即注销；可选持久模式默认关闭，启用后保持后台注册并显示持续的连接状态通知。不接听来电。
+面向可信网络和局域网 PBX 的轻量 Android SIP 电话，用于主动外呼和手动抢接。单账号默认仅在前台注册，空闲时退到后台即注销；可选持久模式默认关闭，启用后保持后台注册并显示持续的连接状态通知。支持通过通知、锁屏界面或悬浮窗接听来电；后台接收来电需启用持久模式。
 
 Android 15+ · ARM64 · 简体中文 / 英文 · 深色模式 · `cn.vectory.plainsip`
 

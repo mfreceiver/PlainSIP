@@ -29,6 +29,40 @@ data class RegistrationSnapshot(
 
 object SipRuntime {
     private var instance: SipSession? = null
+    private var controller: CallController? = null
+    private fun calls(context: Context): CallController = controller ?: CallController(context.applicationContext).also { controller = it; it.setUiVisible(uiVisible) }
+    internal fun currentCall(): CallUi? = controller?.currentCall()
+    internal fun observeCall(listener: (CallUi?) -> Unit): () -> Unit {
+        callObservers.add(listener)
+        listener(currentCall())
+        return { callObservers.remove(listener) }
+    }
+    internal fun observeCallEnded(listener: (String, Boolean, Boolean) -> Unit): () -> Unit {
+        endedObservers.add(listener)
+        return { endedObservers.remove(listener) }
+    }
+    private val callObservers = mutableSetOf<(CallUi?) -> Unit>()
+    private val endedObservers = mutableSetOf<(String, Boolean, Boolean) -> Unit>()
+    internal fun publishCall(call: CallUi?) { callObservers.toList().forEach { it(call) } }
+    private var pendingClearDigits = false
+    internal fun publishCallEnded(reason: String, fromPad: Boolean, connected: Boolean) {
+        if (fromPad && connected) pendingClearDigits = true
+        endedObservers.toList().forEach { it(reason, fromPad, connected) }
+    }
+    internal fun consumeClearDigits(): Boolean {
+        val clear = pendingClearDigits
+        pendingClearDigits = false
+        return clear
+    }
+    internal fun dial(context: Context, settings: Settings, number: String, title: String, fromPad: Boolean) = calls(context).dial(settings, number, title, fromPad)
+    internal fun answer(id: String) = controller?.answer(id) == true
+    internal fun decline(id: String) = controller?.decline(id) == true
+    internal fun hangup(id: String) = controller?.hangup(id) == true
+    internal fun phone(id: String) = controller?.phone(id)
+    internal fun setMuted(id: String, muted: Boolean) = controller?.setMuted(id, muted) == true
+    internal fun toggleRecording(id: String) = controller?.toggleRecording(id) == true
+    internal fun updateNote(id: String, note: String) { controller?.updateNote(id, note) }
+    internal fun hideOverlay() { controller?.hideOverlay() }
     private var current = RegistrationSnapshot(Registration.IDLE)
     private val listeners = mutableSetOf<(RegistrationSnapshot) -> Unit>()
     private var uiVisible = false
@@ -45,7 +79,7 @@ object SipRuntime {
     fun session(context: Context): SipSession = instance ?: SipSession(context.applicationContext) { state, detail ->
         current = instance?.snapshot(state, detail) ?: RegistrationSnapshot(state, detail)
         listeners.toList().forEach { it(current) }
-    }.also { it.callActive = callActive; instance = it }
+    }.also { it.callActive = callActive; instance = it; it.onIncomingCall = { core, call -> calls(context).handleIncoming(core, call) } }
 
     fun observe(context: Context, listener: (RegistrationSnapshot) -> Unit): () -> Unit {
         session(context)
@@ -82,7 +116,7 @@ object SipRuntime {
         updateNetwork(context)
         if (!keepCore) { deferred = null; instance?.close() }
     }
-    fun setUiVisible(context: Context, visible: Boolean) { uiVisible = visible; releaseIfUnused(context) }
+    fun setUiVisible(context: Context, visible: Boolean) { uiVisible = visible; controller?.setUiVisible(visible); releaseIfUnused(context) }
     fun setServiceActive(context: Context, active: Boolean) { serviceActive = active; releaseIfUnused(context) }
     fun setCallActive(context: Context, active: Boolean) {
         callActive = active

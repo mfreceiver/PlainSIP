@@ -12,7 +12,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
-    <uses-permission android:name="android.permission.VIBRATE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" tools:node="remove"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" tools:node="remove"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove"/>
@@ -20,9 +21,9 @@
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/updates"/>
         </provider>
-        <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone" android:stopWithTask="true"/>
+        <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone" android:stopWithTask="false"/>
         <service android:name=".RegistrationService" android:exported="false" android:foregroundServiceType="specialUse" android:stopWithTask="false">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled continuous SIP registration for immediate outgoing calls and manual PBX pickup, with visible connection status and stop control"/>
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled continuous SIP registration for immediate outgoing calls and receiving SIP incoming calls, with visible connection status and stop control"/>
         </service>
         <provider android:name=".RecordingProvider" android:authorities="${applicationId}.recordings" android:exported="false" android:grantUriPermissions="true"/>
         <!-- Portrait is intentional on phones. Keep adaptive layouts for windows that override it. -->
@@ -39,6 +40,8 @@
             android:name=".WidgetSetup" android:exported="true" android:excludeFromRecents="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
         </activity>
+        <activity android:name=".IncomingActivity" android:exported="false" android:launchMode="singleTop" android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true" android:screenOrientation="portrait" tools:ignore="LockedOrientationActivity,DiscouragedApi"/>
+        <receiver android:name=".IncomingActionReceiver" android:exported="false"/>
         <receiver android:name=".PickupWidget" android:exported="false" android:label="@string/shortcut">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/pickup"/>

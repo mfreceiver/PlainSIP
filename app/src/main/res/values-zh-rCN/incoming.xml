@@ -1,0 +1,17 @@
+<resources>
+    <string name="incoming_call">来电</string>
+    <string name="incoming_channel">来电提醒</string>
+    <string name="answer">接听</string>
+    <string name="decline">拒接</string>
+    <string name="answering">正在接听…</string>
+    <string name="answer_failed">接听失败，请重试</string>
+    <string name="unknown_caller">未知来电</string>
+    <string name="missed">未接来电</string>
+    <string name="declined">已拒接</string>
+    <string name="answered">已接听</string>
+    <string name="outgoing_call">呼出</string>
+    <string name="incoming_notifications_off">来电通知已关闭，后台可能无法提醒</string>
+    <string name="full_screen_alerts">全屏来电提醒</string>
+    <string name="perm_help_incoming">显示来电提醒、响铃以及接听和拒接操作。</string>
+    <string name="perm_help_full_screen">锁屏时全屏显示来电接听和拒接界面。</string>
+</resources>

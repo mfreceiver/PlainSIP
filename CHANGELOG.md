@@ -1,9 +1,30 @@
-# 0.6.1-dev · 未发布 / Unreleased
+# v0.7.0
 
-- 抢接改用直拨联系人，旧号码自动迁移。拨号盘最多固定三人，每个桌面组件独立选择联系人。
-- 拨号盘原样拨出。联系人类别首行单选，新增市话，默认前缀 99。支持横向换页、首次权限申请和权限检查，通话记录可展开编辑。手动检查更新显示当前及最新稳定版。
-- 完善首次配置、关于页、图标、简体中文和英文界面。
-- Dial exactly as typed. Choose a contact category including Local (default prefix 99). Direct contacts replace dedicated pickup settings. Pin up to three contacts and select widgets independently. Swipe between tabs, review permissions, edit history inline and compare versions. English and Simplified Chinese UI.
+Android 15+ · ARM64
+
+**升级提醒**　拨号盘按输入原样拨出。外线需要前缀 9 时，请直接输入 9 和分机号。通讯录、固定栏和桌面组件仍按联系人类别加前缀。
+
+- 旧抢接码自动转为固定的直拨联系人。拨号盘最多固定三人，每个桌面组件可单独选择联系人。
+- 新增市话类别，前缀默认 99。可在「设置 → 联系人前缀」中修改。
+- 支持简体中文和英文，新增首次配置引导、横向滑动换页及权限检查。Android 17 的局域网授权可能显示为「附近的设备」。
+- 通话记录增加彩色状态图标，点开即可收藏、编辑备注或删除。手动检查更新时同时显示当前版本和最新稳定版。
+
+**Upgrade note**  The dial pad sends exactly what you type. Enter any required prefix yourself. Contacts, pins and widgets continue to use category prefixes.
+
+- Existing pickup codes become pinned direct contacts. Pin up to three contacts and choose each widget independently.
+- New Local category with a configurable prefix, initially 99.
+- English and Simplified Chinese UI, setup guidance, swipe navigation and permission review. Android 17 may label local network access as Nearby devices.
+- Compact history with colored status icons and inline editing. Manual update checks show both installed and latest stable versions.
+
+### Source and notices / 对应源码与声明
+
+[PlainSIP source](https://github.com/mfreceiver/PlainSIP/tree/v0.7.0) · [Linphone Minimal SDK 5.5.52](https://gitlab.linphone.org/BC/public/linphone-sdk/-/tree/5.5.52) · [Build instructions and licenses](https://github.com/mfreceiver/PlainSIP/blob/v0.7.0/THIRD_PARTY.md) · [Notices and dependencies](https://github.com/mfreceiver/PlainSIP/tree/v0.7.0/licenses/5.5.52)
+
+获取完整 SDK 源码及子模块 / Fetch SDK sources including submodules
+
+```sh
+git clone --branch 5.5.52 --recurse-submodules https://gitlab.linphone.org/BC/public/linphone-sdk.git
+```
 
 # v0.6.0
 

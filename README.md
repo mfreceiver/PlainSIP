@@ -1,10 +1,10 @@
 # PlainSIP
 
-[English](README.en.md) · [下载 v0.6.0](https://github.com/mfreceiver/PlainSIP/releases/tag/v0.6.0) · [隐私说明](PRIVACY.md) · [更新记录](CHANGELOG.md)
+[English](README.en.md) · [下载 v0.7.0](https://github.com/mfreceiver/PlainSIP/releases/tag/v0.7.0) · [隐私说明](PRIVACY.md) · [更新记录](CHANGELOG.md)
 
 面向可信局域网 PBX 的轻量 Android SIP 电话。单账号，前台注册，主动外呼或通过交换机功能码抢接。应用不在后台等待来电。要求 Android 15 或更高版本，公开 APK 仅提供 ARM64。包名为 `cn.vectory.plainsip`，与旧包名的开发版数据隔离。
 
-**版本区别**　v0.6.0 主要为中文界面，在「设置 → 拨号规则」中填写抢接号码，留空禁用。下文介绍主分支 0.6.1-dev，支持简体中文和英文，跟随系统语言。
+**从 v0.6.0 升级**　拨号盘不再按位数加前缀，请输入完整号码。旧抢接码会自动迁移为固定的直拨联系人。界面支持简体中文和英文，跟随系统语言。
 
 ## 快速开始
 

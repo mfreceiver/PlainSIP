@@ -1,10 +1,10 @@
 # PlainSIP
 
-[简体中文](README.md) · [Download v0.6.0](https://github.com/mfreceiver/PlainSIP/releases/tag/v0.6.0) · [Privacy](PRIVACY.md) · [Changes](CHANGELOG.md)
+[简体中文](README.md) · [Download v0.7.0](https://github.com/mfreceiver/PlainSIP/releases/tag/v0.7.0) · [Privacy](PRIVACY.md) · [Changes](CHANGELOG.md)
 
 A small SIP phone for a single PBX account on a trusted network. It registers in the foreground for outgoing calls and manual pickup. It declines incoming calls. Requires Android 15+. Public APKs support ARM64 only. Package `cn.vectory.plainsip` has separate storage from earlier development packages.
 
-**Versions**  The published v0.6.0 interface is primarily Chinese. Set a pickup code under 设置 → 拨号规则, or leave it blank to disable pickup. The instructions below describe 0.6.1-dev, which follows the system language (English or Simplified Chinese).
+**Upgrading from v0.6.0**  Enter the full number on the dial pad. Length-based prefixes have been removed. Existing pickup codes become pinned direct contacts. The interface follows the system language (English or Simplified Chinese).
 
 ## Getting started
 

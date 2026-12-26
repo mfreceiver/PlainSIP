@@ -4,6 +4,7 @@ import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import android.net.Uri
 import java.lang.ref.WeakReference
 
 /** Microphone foreground service only for the lifetime of a single user-initiated call. */
@@ -13,10 +14,19 @@ class CallService : Service() {
         private const val ID = 1
         private const val END = "cn.vectory.plainsip.END"
         private var active: OngoingCall? = null
+        private val pending = mutableMapOf<String, OngoingCall>()
 
-        fun begin(context: Context, id: String, phone: Phone) {
-            active = OngoingCall(id,WeakReference(phone))
-            context.startForegroundService(Intent(context,CallService::class.java))
+        fun begin(context: Context, id: String, phone: Phone, onReady: ((Boolean) -> Unit)? = null) {
+            val call = OngoingCall(id,WeakReference(phone),onReady)
+            active = call
+            pending[id] = call
+            try {
+                context.startForegroundService(Intent(context,CallService::class.java).putExtra("call",id))
+            } catch (e: Exception) {
+                pending.remove(id)
+                if (active === call) active = null
+                throw e
+            }
         }
 
         fun update(context: Context, id: String, message: String, connected: Boolean, recording: Boolean) {
@@ -32,11 +42,11 @@ class CallService : Service() {
         fun finish(context: Context, id: String) {
             if (active?.id != id) return
             active = null
-            context.stopService(Intent(context,CallService::class.java))
+            if (pending.isEmpty()) context.stopService(Intent(context,CallService::class.java))
         }
     }
 
-    private class OngoingCall(val id: String, val phone: WeakReference<Phone>) {
+    private class OngoingCall(val id: String, val phone: WeakReference<Phone>, var onReady: ((Boolean) -> Unit)? = null) {
         var started = false
         var since = 0L
         var status = ""
@@ -44,8 +54,9 @@ class CallService : Service() {
             val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             val open = PendingIntent.getActivity(context,0,
                 Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),flags)
-            val end = PendingIntent.getService(context,id.hashCode(),
-                Intent(context,CallService::class.java).setAction(END).putExtra("call",id),flags)
+            val end = PendingIntent.getService(context,0,
+                Intent(context,CallService::class.java).setAction(END)
+                    .setData(Uri.Builder().scheme("plainsip").authority("call").appendPath(id).build()),flags)
             val title = context.getString(R.string.sip_call)
             val builder = Notification.Builder(context,CHANNEL)
                 .setSmallIcon(R.drawable.ic_call)
@@ -65,20 +76,38 @@ class CallService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val call = active
-        if (call == null) {
-            stopSelf()
+        if (intent?.action == END) {
+            active?.takeIf { it.id == intent.data?.lastPathSegment }?.phone?.get()?.end()
+            if (active == null && pending.isEmpty()) stopSelfResult(startId)
             return START_NOT_STICKY
         }
-        if (intent?.action == END) {
-            if (intent.getStringExtra("call") == call.id) call.phone.get()?.end()
+        val id = intent?.getStringExtra("call")
+        val requested = id?.let { pending.remove(it) ?: OngoingCall(it,WeakReference<Phone>(null)) }
+        val call = active ?: requested
+        if (call == null) {
+            stopSelfResult(startId)
             return START_NOT_STICKY
         }
         val channel = NotificationChannel(CHANNEL,getString(R.string.call_status),NotificationManager.IMPORTANCE_LOW)
         channel.setShowBadge(false)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        startForeground(ID,call.notification(this))
+        val promoted = try {
+            startForeground(ID,call.notification(this))
+            true
+        } catch (_: Exception) {
+            false
+        }
+        if (!promoted) {
+            if (active === call) active = null
+            call.onReady?.also { call.onReady = null }?.invoke(false)
+            if (active == null && pending.isEmpty()) stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
         call.started = true
+        if (active === call) call.onReady?.also { call.onReady = null }?.invoke(true)
+        if (active == null && pending.isEmpty() && stopSelfResult(startId)) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        }
         return START_NOT_STICKY
     }
 

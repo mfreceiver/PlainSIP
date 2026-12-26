@@ -10,20 +10,17 @@ data class Entry(val id: String, val time: Long, val title: String, val number: 
                  val pickup: Boolean, val seconds: Long = 0, val result: String = "interrupted",
                  val favorite: Boolean = false, val note: String = "")
 
-internal val storageLimits = (0..100 step 20).toList()
-internal fun storageLimitFor(saved: Int) = storageLimits.first { it >= saved.coerceIn(0,100) }
+internal const val MAX_RECORDING_MB = 100
 
 class History(context: Context) {
     private val prefs = context.getSharedPreferences("calls",Context.MODE_PRIVATE)
     private val folder = File(context.noBackupFilesDir,"audio")
     val automatic get() = prefs.getBoolean("automatic",false)
     val hours get() = prefs.getInt("hours",72)
-    val maxMB get() = storageLimitFor(prefs.getInt("maxMB",0))
-    @Synchronized fun configure(enabled: Boolean, hours: Int, maxMB: Int) {
-        require(hours in listOf(0,24,48,72) && maxMB in storageLimits)
+    @Synchronized fun configure(enabled: Boolean, hours: Int) {
+        require(hours in listOf(0,24,48,72))
         prefs.edit {
-            putBoolean("automatic",enabled).putInt("hours",hours)
-            putInt("maxMB",maxMB)
+            putBoolean("automatic",enabled).putInt("hours",hours).remove("maxMB")
         }
     }
 
@@ -76,7 +73,7 @@ class History(context: Context) {
     @Synchronized private fun prune(ageOnly: Boolean = false): Int {
         val favorites = entries().filter { it.favorite }.mapTo(mutableSetOf()) { it.id }
         return pruneRecordings(folder,capturing,hours=hours,
-            maxMB=if (ageOnly) 0 else maxMB, favorites=favorites)
+            maxMB=if (ageOnly) 0 else MAX_RECORDING_MB, favorites=favorites)
     }
     fun maintain(changed: () -> Unit) {
         worker.execute {

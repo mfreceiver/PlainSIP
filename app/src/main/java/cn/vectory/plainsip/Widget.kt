@@ -90,7 +90,7 @@ class WidgetSetup : Activity() {
         if (picking) return
         if (selected != null) { chooseIcon(); return }
         val store = Store(this)
-        val rows = store.contacts().sortedBy { it.name }
+        val rows = store.contacts().sortedForDisplay()
         val settings = store.read()
         val dialog = AlertDialog.Builder(this).setTitle(R.string.choose)
             .setOnCancelListener { finish() }
@@ -110,10 +110,16 @@ class WidgetSetup : Activity() {
     private fun chooseIcon() {
         val icons = LinearLayout(this).apply {
             gravity = android.view.Gravity.CENTER
-            setPadding(0,24,0,24)
+            val padding = (24 * resources.displayMetrics.density).toInt()
+            setPadding(0,padding,0,padding)
+        }
+        val scroll = HorizontalScrollView(this).apply {
+            isFillViewport = true
+            isHorizontalScrollBarEnabled = false
+            addView(icons)
         }
         val dialog = AlertDialog.Builder(this).setTitle(R.string.choose_icon)
-            .setView(icons).setNegativeButton(android.R.string.cancel) { _,_ -> finish() }
+            .setView(scroll).setNegativeButton(android.R.string.cancel) { _,_ -> finish() }
             .setOnCancelListener { finish() }
             .setPositiveButton(R.string.icon_image) { _,_ ->
                 picking = true
@@ -122,13 +128,16 @@ class WidgetSetup : Activity() {
             }.show()
         widgetIcons.forEachIndexed { index,(image,label) ->
             val button = ImageButton(this).apply {
+                val out = android.util.TypedValue()
+                theme.resolveAttribute(android.R.attr.selectableItemBackground,out,true)
+                setBackgroundResource(out.resourceId)
                 setImageResource(image)
                 setColorFilter(getColor(R.color.accent))
                 contentDescription = getString(label)
                 tooltipText = contentDescription
                 setOnClickListener { dialog.dismiss(); complete(index) }
             }
-            icons.addView(button,LinearLayout.LayoutParams(0,(52*resources.displayMetrics.density).toInt(),1f))
+            icons.addView(button,LinearLayout.LayoutParams((52*resources.displayMetrics.density).toInt(),(52*resources.displayMetrics.density).toInt()))
         }
     }
 
@@ -148,8 +157,14 @@ class WidgetSetup : Activity() {
             val temp = runCatching {
                 val image = ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver,uri)) { decoder,info,_ ->
                     val size = info.size
-                    val scale = minOf(1.0,128.0 / maxOf(size.width,size.height))
-                    decoder.setTargetSize(maxOf(1,(size.width*scale).toInt()),maxOf(1,(size.height*scale).toInt()))
+                    val scale = minOf(1.0,128.0 / minOf(size.width,size.height))
+                    val width = maxOf(1,(size.width*scale).toInt())
+                    val height = maxOf(1,(size.height*scale).toInt())
+                    val side = minOf(width,height)
+                    decoder.setTargetSize(width,height)
+                    val left = (width-side)/2
+                    val top = (height-side)/2
+                    decoder.setCrop(android.graphics.Rect(left,top,left+side,top+side))
                     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 }
                 val file = File.createTempFile("icon-", ".png",cacheDir)
@@ -165,11 +180,15 @@ class WidgetSetup : Activity() {
 
     private fun complete(index: Int, temp: File? = null) {
         if (id !in PickupWidget.ids(this)) { temp?.delete(); finish(); return }
+        val contactId = selected
+        if (contactId == null || Store(this).contacts().none { it.id == contactId }) {
+            temp?.delete(); finish(); return
+        }
         val file = iconFile(id)
         if (temp == null) file.delete()
         else if (!temp.renameTo(file)) { temp.delete(); imageError(); return }
         widgetPrefs().edit { putInt(id.toString(),index) }
-        Store(this).bind(id,selected)
+        Store(this).bind(id,contactId)
         PickupWidget.refresh(this)
         setResult(RESULT_OK,Intent().putExtra(WIDGET_ID,id))
         finish()

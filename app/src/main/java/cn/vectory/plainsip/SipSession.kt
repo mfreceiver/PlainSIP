@@ -1,6 +1,8 @@
 package cn.vectory.plainsip
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import org.linphone.core.*
@@ -17,7 +19,15 @@ class SipSession(private val context: Context, val changed: (Registration,String
     private var active: Endpoint? = null
     val onBackup get() = active != null && active != current?.primary
     private var state = Registration.IDLE
-    private var waitingCall: ((Core?,String) -> Unit)? = null
+    sealed interface CallTarget {
+        data class Ready(val core: Core, val remote: String) : CallTarget
+        data class Failed(val state: Registration, val detail: String) : CallTarget
+    }
+    private var waitingCall: ((CallTarget) -> Unit)? = null
+    private var detail = ""
+    private var refreshPosted = false
+    private var wasOffline = false
+    internal var callActive = false
     private val timeout = Runnable { failed(0,Registration.TIMEOUT) }
 
     // Stop the old core outside its callback. Never move an INVITE or a live call.
@@ -37,7 +47,7 @@ class SipSession(private val context: Context, val changed: (Registration,String
                     // start() has already reported the failure and released the core.
                 }
             }
-        } else update(failureState,failure(code))
+        } else update(failureState,failure(code) + " · " + metadata(core))
     }
 
     private fun networkHelp(): String {
@@ -49,7 +59,7 @@ class SipSession(private val context: Context, val changed: (Registration,String
 
     private fun failure(code: Int): String {
         if (code <= 0) return networkHelp()
-        if (code in listOf(401,403,407)) return context.getString(R.string.check_auth,code)
+        if (code in listOf(401,403,407)) return context.getString(if (current?.password.isNullOrEmpty()) R.string.check_auth_empty else R.string.check_auth_vpn,code)
         val hint = when (code) {
             404 -> context.getString(R.string.unknown_account)
             408,504 -> networkHelp()
@@ -60,10 +70,23 @@ class SipSession(private val context: Context, val changed: (Registration,String
         return context.getString(R.string.sip_error,code,hint)
     }
 
+    private fun metadata(core: Core): String {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val vpn = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        return context.getString(R.string.diag_meta,
+            if (onBackup) "backup" else "primary",
+            context.getString(if (vpn) R.string.diag_vpn else R.string.diag_no_vpn),
+            core.transportsUsed.udpPort, if (core.isIpv6Enabled) "on" else "off")
+    }
+
+    fun isReady(s: Settings) = state == Registration.READY && current?.sameServer(s) == true && engine != null
+
     private fun update(state: Registration, detail: String = "") {
         if (state != Registration.WAITING) handler.removeCallbacks(timeout)
         else if (this.state != Registration.WAITING) handler.postDelayed(timeout,if (onBackup) 10_000L else 5_000L)
         this.state = state
+        this.detail = detail
         val info = if (onBackup) context.getString(R.string.via_backup) else ""
         changed(state,listOf(info,detail).filter { it.isNotEmpty() }.joinToString(" · "))
         if (state != Registration.WAITING && state != Registration.IDLE) deliverCall()
@@ -71,27 +94,40 @@ class SipSession(private val context: Context, val changed: (Registration,String
 
     fun connect(s: Settings, refresh: Boolean = false): Core {
         engine?.let {
-            if (current?.sameServer(s) == true && !refresh) return it
+            if (current?.sameServer(s) == true && !refresh &&
+                state in listOf(Registration.READY, Registration.WAITING, Registration.OFFLINE)) return it
         }
         return start(s,s.primary)
     }
 
-    fun prepareCall(s: Settings, ready: (Core?,String) -> Unit) {
-        val core = connect(s)
-        // Preserve immediate dialing for a single address. With two, wait for registration
-        // so a cold widget launch cannot send an INVITE to the wrong address.
-        if (s.backup == null) {
-            ready(core,s.primary.address)
+    fun prepareCall(s: Settings, ready: (CallTarget) -> Unit) {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val online = connectivity.activeNetwork != null
+        if (!online) {
+            waitingCall = ready
+            update(Registration.OFFLINE, context.getString(R.string.offline_help))
+            return
+        }
+        if (isReady(s)) {
+            ready(CallTarget.Ready(engine!!,active!!.address))
             return
         }
         waitingCall = ready
-        if (state != Registration.WAITING) deliverCall()
+        try {
+            connect(s, refresh = current?.sameServer(s) == true && state == Registration.OFFLINE)
+            if (state != Registration.WAITING && state != Registration.IDLE) deliverCall()
+        } catch (_: Exception) {
+            deliverCall()
+        }
     }
 
     private fun deliverCall() {
-        val ready = waitingCall ?: return
+        val callback = waitingCall ?: return
+        val target = if (state == Registration.READY && engine != null && active != null)
+            CallTarget.Ready(engine!!,active!!.address)
+        else CallTarget.Failed(state,detail)
         waitingCall = null
-        ready(engine.takeIf { state == Registration.READY },active?.address.orEmpty())
+        callback(target)
     }
 
     fun cancelPendingCall() { waitingCall = null }
@@ -110,11 +146,11 @@ class SipSession(private val context: Context, val changed: (Registration,String
             core.isVideoCaptureEnabled = false
             core.isVideoDisplayEnabled = false
             core.maxCalls = 1
-            core.setTransports(factory.createTransports().apply {
+            check(core.setTransports(factory.createTransports().apply {
                 udpPort = -1
                 tcpPort = 0
                 tlsPort = 0
-            })
+            }) == 0)
             val remote = endpoint.address
             if (s.password.isNotEmpty()) {
                 core.addAuthInfo(factory.createAuthInfo(s.user,null,s.password,null,null,endpoint.host))
@@ -150,7 +186,21 @@ class SipSession(private val context: Context, val changed: (Registration,String
     }
 
     override fun onNetworkReachable(core: Core, reachable: Boolean) {
-        if (core == engine && !reachable) update(Registration.OFFLINE,context.getString(R.string.offline_help))
+        if (core != engine) return
+        if (!reachable) {
+            wasOffline = true
+            update(Registration.OFFLINE,context.getString(R.string.offline_help))
+        } else if (wasOffline && state != Registration.READY && !callActive && core.callsNb == 0 && !refreshPosted) {
+            wasOffline = false
+            refreshPosted = true
+            handler.post {
+                refreshPosted = false
+                val settings = current
+                if (core == engine && settings != null && state != Registration.READY && !callActive && core.callsNb == 0) {
+                    try { connect(settings, refresh = true) } catch (_: Exception) { }
+                }
+            }
+        }
     }
 
     override fun onCallStateChanged(core: Core, call: Call, state: Call.State, message: String) {
@@ -166,8 +216,12 @@ class SipSession(private val context: Context, val changed: (Registration,String
         handler.removeCallbacks(timeout)
         current = null
         active = null
-        val core = engine ?: return
+        val core = engine
         engine = null
+        if (core == null) {
+            if (state != Registration.IDLE) update(Registration.IDLE)
+            return
+        }
         core.removeListener(this)
         core.defaultAccount?.let { account ->
             val params = account.params.clone()

@@ -64,12 +64,8 @@ class RetentionTest {
         assertEquals(0,pruneRecordings(temp.root,null,now,0,0))
     }
 
-    @Test fun storageIsLimitedToFixedStepsAndRoundsUpOldValues() {
-        assertEquals(listOf(0,20,40,60,80,100),storageLimits)
-        for (limit in storageLimits) assertEquals(limit,storageLimitFor(limit))
-        assertEquals(20,storageLimitFor(1))
-        assertEquals(60,storageLimitFor(49))
-        assertEquals(100,storageLimitFor(99))
+    @Test fun recordingStorageLimitIsFixedAt100MB() {
+        assertEquals(100,MAX_RECORDING_MB)
     }
 
     @Test fun selectableExpirationIsStrict() {

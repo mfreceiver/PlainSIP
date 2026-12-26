@@ -20,7 +20,7 @@
     <string name="permission_details">麦克风用于通话，通知可让你返回通话或挂断。Android 17 起，连接本地交换机需要局域网权限，系统可能显示为「附近的设备」。蓝牙耳机需要连接附近设备的权限。\n\n授权悬浮窗后，通话退到后台时自动显示计时窗。可在系统设置中撤销授权。安装更新权限为可选。</string>
     <string name="diagnose">注册诊断</string>
     <string name="retry">重试</string>
-    <string name="network_help">请连接交换机所在的网络，核对服务器地址及 UDP 端口。</string>
+    <string name="network_help">请连接交换机所在局域网或 VPN（如 Tailscale），并核对服务器地址和 UDP 端口。</string>
     <string name="lan_help">未授予局域网权限。如使用本地交换机，请在权限检查中授权。</string>
     <string name="offline_help">没有可用网络，请检查 Wi-Fi 或移动网络。</string>
     <string name="unknown_account">服务器找不到该账号，请核对账号及域名。</string>
@@ -28,4 +28,9 @@
     <string name="expiry_short">服务器要求更长的注册周期，请联系管理员。</string>
     <string name="sip_error">SIP %1$d · %2$s</string>
     <string name="other_error">请联系管理员并提供此状态码。</string>
+    <string name="check_auth_empty">服务器要求认证（%1$d），当前未填写密码。</string>
+    <string name="check_auth_vpn">认证未通过（%1$d）。请检查账号、密码及服务器对当前网络来源的访问策略（如 VPN / Tailscale）。</string>
+    <string name="diag_vpn">已检测到 VPN</string>
+    <string name="diag_no_vpn">未检测到 VPN</string>
+    <string name="diag_meta">%1$s · %2$s · UDP %3$d · IPv6 %4$s</string>
 </resources>

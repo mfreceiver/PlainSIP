@@ -11,4 +11,6 @@
     <color name="internal_tag">#96C6FF</color>
     <color name="interrupted">#EEAEF1</color>
     <color name="widget_bg">#12483F</color>
+    <color name="call_red">#C62B40</color>
+    <color name="overlay_bg">#12483F</color>
 </resources>

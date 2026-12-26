@@ -2,9 +2,11 @@ package cn.vectory.plainsip
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.provider.Settings as AndroidSettings
 import android.view.*
 import android.widget.*
@@ -14,15 +16,19 @@ class CallOverlay(private val context: Context) {
     private val windows = context.getSystemService(WindowManager::class.java)
     private var bubble: LinearLayout? = null
     private var timer: Chronometer? = null
+    private var dot: View? = null
+    private var recording = false
     private var since = 0L
     private var status = context.getString(R.string.calling)
     private fun dp(n: Int) = (context.resources.displayMetrics.density*n).toInt()
 
-    fun update(message: String, connectedAt: Long) {
+    fun update(message: String, connectedAt: Long, recording: Boolean = false) {
         status = message
         since = connectedAt
+        this.recording = recording
+        dot?.visibility = if (recording) View.VISIBLE else View.GONE
         timer?.apply {
-            if (since == 0L) text = status
+            if (since == 0L) { stop(); text = status }
             else { base = since; start() }
         }
     }
@@ -48,19 +54,32 @@ class CallOverlay(private val context: Context) {
                         originX = p.x; originY = p.y
                         startX = event.rawX; startY = event.rawY
                         dragging = false
+                        isPressed = true
                     }
                     MotionEvent.ACTION_MOVE -> {
                         val dx = (event.rawX-startX).toInt()
                         val dy = (event.rawY-startY).toInt()
                         if (kotlin.math.abs(dx)+kotlin.math.abs(dy) > slop) dragging = true
                         if (dragging) {
-                            val screen = context.resources.displayMetrics
-                            p.x = (originX+dx).coerceIn(0,(screen.widthPixels-width).coerceAtLeast(0))
-                            p.y = (originY+dy).coerceIn(0,(screen.heightPixels-height-dp(48)).coerceAtLeast(0))
+                            isPressed = false
+                            val metrics = windows.currentWindowMetrics
+                            val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+                                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                            val bounds = metrics.bounds
+                            val left = insets.left
+                            val top = insets.top
+                            val right = (bounds.width()-insets.right-width).coerceAtLeast(left)
+                            val bottom = (bounds.height()-insets.bottom-height).coerceAtLeast(top)
+                            p.x = (originX+dx).coerceIn(left,right)
+                            p.y = (originY+dy).coerceIn(top,bottom)
                             runCatching { windows.updateViewLayout(this,p) }.onFailure { hide() }
                         }
                     }
-                    MotionEvent.ACTION_UP -> if (!dragging) performClick()
+                    MotionEvent.ACTION_UP -> {
+                        isPressed = false
+                        if (!dragging) performClick()
+                    }
+                    MotionEvent.ACTION_CANCEL -> isPressed = false
                 }
                 return true
             }
@@ -71,10 +90,11 @@ class CallOverlay(private val context: Context) {
             setPadding(dp(15),0,dp(16),0)
             minimumHeight = dp(48)
             elevation = dp(5).toFloat()
-            background = GradientDrawable().apply {
-                cornerRadius = dp(28).toFloat()
-                setColor(0xff00685d.toInt())
-            }
+            background = RippleDrawable(ColorStateList.valueOf(0x33ffffff),
+                GradientDrawable().apply {
+                    cornerRadius = dp(28).toFloat()
+                    setColor(context.getColor(R.color.overlay_bg))
+                }, null)
             addView(ImageView(context).apply { setImageResource(R.drawable.ic_call) },dp(20),dp(20))
             timer = Chronometer(context).apply {
                 setTextColor(Color.WHITE)
@@ -82,6 +102,15 @@ class CallOverlay(private val context: Context) {
                 setPadding(dp(9),0,0,0)
             }
             addView(timer)
+            dot = View(context).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(context.getColor(R.color.call_red))
+                    setStroke(dp(1).coerceAtLeast(1),Color.WHITE)
+                }
+                visibility = if (recording) View.VISIBLE else View.GONE
+            }
+            addView(dot, LinearLayout.LayoutParams(dp(7),dp(7)).apply { marginStart = dp(8) })
             contentDescription = context.getString(R.string.return_call)
             setOnClickListener {
                 context.startActivity(Intent(context,MainActivity::class.java)
@@ -89,12 +118,13 @@ class CallOverlay(private val context: Context) {
             }
         }
         bubble = view
-        runCatching { windows.addView(view,p); update(status,since) }.onFailure { hide() }
+        runCatching { windows.addView(view,p); update(status,since,recording) }.onFailure { hide() }
     }
 
     fun hide() {
         timer?.stop()
         timer = null
+        dot = null
         bubble?.let { view ->
             try {
                 windows.removeViewImmediate(view)

@@ -1,54 +1,31 @@
 # PlainSIP
 
-[English](README.en.md) · [下载 v0.9.0](https://github.com/mfreceiver/PlainSIP/releases/tag/v0.9.0) · [隐私说明](PRIVACY.md) · [更新记录](CHANGELOG.md) · [路线图](ROADMAP.md) · [待办](TODO.md)
+[![Release](https://img.shields.io/github/v/release/mfreceiver/PlainSIP)](https://github.com/mfreceiver/PlainSIP/releases/latest)
 
-PlainSIP 是面向可信网络和局域网 PBX 的轻量 Android SIP 电话，适合主动外呼和手动抢接。只使用一个账号，前台注册，离开应用且没有通话时停止注册。应用不接听来电。
+[English](README.en.md) · [下载](https://github.com/mfreceiver/PlainSIP/releases/latest) · [隐私说明](PRIVACY.md) · [更新记录](CHANGELOG.md) · [路线图](ROADMAP.md) · [待办](TODO.md)
 
-Android 15 及以上 · ARM64 · 简体中文和英文 · 系统深色模式 · 手机竖屏 · 包名 `cn.vectory.plainsip`
+面向可信网络和局域网 PBX 的轻量 Android SIP 电话，用于主动外呼和手动抢接。单账号默认仅在前台注册，空闲时退到后台即注销；可选持久模式默认关闭，启用后保持后台注册并显示持续的连接状态通知。不接听来电。
 
-**从 v0.8.0 或更早版本升级**　旧版下载器只识别原文件名。请手动下载 [PlainSIP-0.9.0.apk](https://github.com/mfreceiver/PlainSIP/releases/download/v0.9.0/PlainSIP-0.9.0.apk) 覆盖安装一次。以后可在「设置 → 关于 → 检查更新」手动升级。旧开发包名的数据与本包隔离。
+Android 15+ · ARM64 · 简体中文 / 英文 · 深色模式 · `cn.vectory.plainsip`
 
-## 配置和拨号
+## 特性
 
-1. 首次打开按需授权，可在「设置 → 权限检查」查看用途和状态。进入「设置 → SIP 服务器」，填写主服务器和账号，昵称、密码和备选地址可留空。支持 IPv4 或域名，如 `pbx.example.org`、`pbx.example.org:5070`。省略端口使用 UDP 5060。修改地址或账号后需重新输入密码。
-2. 点左下角脉冲图标测试注册，不会拨号。主地址连接失败或约 5 秒无响应时尝试备选地址，认证被拒绝时不切换。可填写同一台交换机的 Tailscale IPv4 地址，手机须能访问该网络。两处共用一个账号，请只填写可信地址。
-3. 保存后，本机号和服务器昵称显示在注册状态左侧。「已注册（备选）」表示当前使用备选地址。点状态可查看失败原因或重试主地址。应用不会在切换地址时重拨已经发出的呼叫。
-4. 拨号盘原样拨出。外线需要前缀 9 时，分机 4567 请输入 `94567`。空拨号盘点拨号键只回填上次号码，再点才拨出。左右滑动可切换页面。
+- **单账号与主备切换**：支持 IPv4 或域名（默认 UDP 5060），主地址不可达时自动尝试同账号备选地址（认证失败不切换）。
+- **拨号与抢接**：拨号盘原样拨出；通讯录收藏置顶，支持分类前缀（仅作用于通讯录和组件）、直拨功能码（如 `*`/`#` 抢接码）和 1×1 桌面快捷拨号组件。
+- **通话与记录**：支持音频设备切换、静音、DTMF、多行备注及录音（手动录音，默认关闭自动录音；默认保留 72 小时，收藏免清理）。
+- **手动更新**：仅在手动检查时访问 GitHub Releases，校验 SHA-256、包名、版本和签名证书后交由系统安装器确认。
 
-## 通讯录和抢接
+## 构建
 
-- 联系人按收藏优先排列，人数不限。号码左侧标签表示类别。「设置 → 联系人前缀」只作用于通讯录和桌面组件。内外分机前缀默认留空，市话默认 99，直拨始终原样拨出。
-- 抢接时，新建名为「抢接」的直拨联系人，输入交换机指定的功能码，支持 `*` 和 `#`。从旧版升级会保留已有收藏，并将旧抢接码转成直拨联系人。
-- 添加 1×1 快捷拨号组件时选定联系人，可选内置图标或本机图片。点按组件直接拨号。删除联系人后需为对应组件重新选人。
-
-## 通话与录音
-
-通话页使用两行图标，长按可查看名称。
-
-| 位置 | 左 | 中 | 右 |
-| --- | --- | --- | --- |
-| 上排 | 静音 | 录音 | 笔记 |
-| 下排 | 设备（含免提） | 挂断 | 拨号盘 |
-
-- 设备列表可选择可用的听筒、免提或耳机。通话拨号盘向当前通话发送按键音（DTMF），输入不会写入历史。点通知可返回通话，授予系统悬浮窗权限后，通话退到后台时自动显示计时窗。
-- 自动录音默认关闭。录音前请取得必要授权。接通后可手动开始录音，每通电话最多保存一段。默认自动清理超过 72 小时的录音，也可设置容量上限。收藏录音免于清理。
-- 通话笔记与记录详情共用多行文本。列表预览两行，点记录可编辑全文、收藏或按原号码回拨。有录音时可播放、暂停或分享。点弹窗外部关闭并保存笔记。没有逐条删除录音或记录的入口。
-
-## 检查更新
-
-仅在手动检查时访问 GitHub Releases，显示本机和最新稳定版的版本号。确认下载后校验 SHA-256、包名、版本和签名证书，再由用户确认打开系统安装器。不静默安装，不降级。
-
-## 本地构建与发布
-
-JDK 25、Gradle Wrapper 9.9.4、AGP 9.5.3、Kotlin 2.5.0、Android SDK 37.2、Build Tools 37.0.0。原生 View，Linphone Minimal SDK 5.5.52。支持 G.711 PCMU / PCMA。
+需要 JDK 25、Android SDK 37.2、Build Tools 37.0.0（Gradle 9.9.4 / AGP 9.5.3 / Kotlin 2.5.0 / Linphone Minimal SDK 5.5.52）。
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ./scripts/build-release.sh
 ```
 
-本地签名脚本读取 Git 本地配置 `plainsip.signingFile` 或环境变量 `PLAINSIP_SIGNING_FILE`，指向仓库外的 properties 文件，包含 storeFile 绝对路径、storePassword、keyAlias 和可选 keyPassword。勿提交密钥或密码。产物在 `app/build/outputs/apk/release/`，x86_64 仅用于模拟器。
+签名脚本读取 Git 本地配置 `plainsip.signingFile` 或环境变量 `PLAINSIP_SIGNING_FILE`，指向仓库外的 properties 文件（包含 `storeFile`、`storePassword`、`keyAlias` 及可选的 `keyPassword`）。发布草稿由 `./scripts/publish-release.sh vX.Y.Z` 在本地创建。
 
-发布前核对 [第三方声明和源码](THIRD_PARTY.md)，更新版本、变更记录和源码链接，在本地测试。推送对应提交和标签后运行 `./scripts/publish-release.sh vX.Y.Z` 创建草稿，审核通过后手动发布。仅上传 ARM64 安装包 `PlainSIP-X.Y.Z.apk` 和 `SHA256SUMS`。不使用云端 CI。
+## 许可
 
-原始代码按 [AGPL-3.0-only](LICENSE) 授权。
+原始代码按 [AGPL-3.0-only](LICENSE) 授权，第三方声明与源码见 [THIRD_PARTY.md](THIRD_PARTY.md)。

@@ -47,6 +47,7 @@ internal class PermissionCheck(private val activity: Activity) {
         fun status(ok: Boolean) = if (ok) R.string.granted else R.string.denied
         val channel = notifications.getNotificationChannel(CallService.CHANNEL)
         val canNotify = notifications.areNotificationsEnabled() && channel?.importance != NotificationManager.IMPORTANCE_NONE
+        val persistentChannel = notifications.getNotificationChannel("sip_registration")
         val rows = listOf(
             R.string.microphone to status(allowed(RECORD_AUDIO)),
             R.string.notifications to status(canNotify),
@@ -55,6 +56,8 @@ internal class PermissionCheck(private val activity: Activity) {
             R.string.overlay to status(Settings.canDrawOverlays(this)),
             R.string.install_access to status(packageManager.canRequestPackageInstalls())
         )
+        val allRows = if (persistentChannel?.importance == NotificationManager.IMPORTANCE_NONE)
+            rows + (R.string.persistent_channel to R.string.denied) else rows
         val uri = "package:$packageName".toUri()
         fun open(intent: Intent) {
             runCatching { startActivity(intent) }.onFailure {
@@ -85,16 +88,20 @@ internal class PermissionCheck(private val activity: Activity) {
             .setPositiveButton(R.string.close,null)
             .setNegativeButton(R.string.app_settings) { _,_ -> open(app) }
         val shownDialog = dialog.create()
-        rows.forEach { (name,state) ->
+        allRows.forEach { (name,state) ->
+            val optional = name == R.string.bluetooth || name == R.string.overlay || name == R.string.install_access
+            val label = if (optional) getString(R.string.permission_optional,getString(name)) else getString(name)
             val (image,color) = when (state) {
                 R.string.granted -> R.drawable.ic_permission_allowed to R.color.accent
-                R.string.denied -> R.drawable.ic_permission_denied to R.color.danger
+                R.string.denied -> if (optional) R.drawable.ic_permission_not_needed to R.color.secondary
+                    else R.drawable.ic_permission_denied to R.color.danger
                 else -> R.drawable.ic_permission_not_needed to R.color.secondary
             }
             val row = item(name).apply {
+                text = getString(R.string.permission_row,label,getString(state)) + "  ›"
                 val statusIcon = getDrawable(image)!!.mutate().apply { setTint(getColor(color)) }
                 setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,statusIcon,null)
-                contentDescription = getString(R.string.permission_row,getString(name),getString(state))
+                contentDescription = getString(R.string.permission_row,label,getString(state))
                 tooltipText = getString(state)
             }
             row.setOnClickListener {
@@ -105,6 +112,9 @@ internal class PermissionCheck(private val activity: Activity) {
                     open(when (name) {
                         R.string.notifications -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(Settings.EXTRA_APP_PACKAGE,packageName)
+                        R.string.persistent_channel -> Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE,packageName)
+                            .putExtra(Settings.EXTRA_CHANNEL_ID,"sip_registration")
                         R.string.overlay -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,uri)
                         R.string.install_access -> Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,uri)
                         else -> app
@@ -120,6 +130,11 @@ internal class PermissionCheck(private val activity: Activity) {
                 AlertDialog.Builder(this@with).setTitle(R.string.permission_reason)
                     .setMessage(R.string.permission_details).setPositiveButton(R.string.close,null).show()
             }
+        })
+        list.addView(TextView(this).apply {
+            setText(R.string.bluetooth_request_guidance)
+            setTextColor(getColor(R.color.secondary))
+            setPadding(dp(16),dp(4),dp(16),dp(12))
         })
         val permissions = missing()
         if (permissions.isNotEmpty()) shownDialog.setButton(AlertDialog.BUTTON_NEUTRAL, getString(R.string.request_missing)) { _,_ ->

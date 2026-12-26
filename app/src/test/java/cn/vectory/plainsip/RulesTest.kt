@@ -5,6 +5,20 @@ import org.junit.Test
 
 class RulesTest {
     private val s = Settings("pbx.example.org","5060","10001","","9")
+    @Test fun displayOrderPinsThenUsesLocaleAndStableTies() {
+        val original = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.US)
+            val rows = listOf(
+                Contact("Zoe",Category.DIRECT,"4",id="d"),
+                Contact("Amy",Category.DIRECT,"2",id="b"),
+                Contact("Zoe",Category.DIRECT,"3",pinned=true,id="c"),
+                Contact("Amy",Category.DIRECT,"1",id="a"),
+                Contact("Amy",Category.DIRECT,"0",id="a")
+            )
+            assertEquals(listOf("3","0","1","2","4"),rows.sortedForDisplay().map { it.number })
+        } finally { java.util.Locale.setDefault(original) }
+    }
     @Test fun explicitRules() {
         val custom = s.copy(local="7",externalLine="88")
         assertEquals("88234",Contact("A",Category.EXTERNAL,"234").dial(custom))
@@ -19,6 +33,11 @@ class RulesTest {
         assertFalse(s.sameServer(named))
         assertTrue(named.sameServer(named.copy(nickname="", local="7")))
         assertFalse(s.sameServer(s.copy(port="5061")))
+    }
+    @Test fun persistentDefaultsOffAndDoesNotChangeServer() {
+        assertFalse(s.persistent)
+        assertTrue(s.sameServer(s.copy(persistent=true)))
+        assertTrue(s.copy(persistent=true).sameServer(s))
     }
     @Test fun invalidCredentialsOrDialStrings() {
         assertNull(s.error())

@@ -50,7 +50,8 @@ class Store(private val context: Context) {
         return Settings(value("host"), value("port","5060"), value("user"),
             value("local"), value("externalLine"), value("nickname"),
             runCatching { password() }.getOrElse { unreadable = true; "" },
-            value("cityPrefix","99"),value("backup").takeIf { it.isNotBlank() }?.let(Endpoint::parse))
+            value("cityPrefix","99"),value("backup").takeIf { it.isNotBlank() }?.let(Endpoint::parse),
+            prefs.getBoolean("persistent", false))
     }
 
     fun save(s: Settings) {
@@ -62,10 +63,19 @@ class Store(private val context: Context) {
         prefs.edit {
             putString("host",s.host).putString("port",s.port).putString("user",s.user)
             putString("backup",s.backup?.input)
+            putBoolean("persistent", s.persistent)
             putString("nickname",s.nickname).putString("secret",secret)
             putString("cityPrefix",s.cityPrefix).putString("local",s.local).putString("externalLine",s.externalLine)
         }
         unreadable = false
+    }
+
+    fun setPersistent(enabled: Boolean) = prefs.edit { putBoolean("persistent", enabled) }
+
+    fun savePrefixes(local: String, externalLine: String, cityPrefix: String) {
+        prefs.edit {
+            putString("local", local).putString("externalLine", externalLine).putString("cityPrefix", cityPrefix)
+        }
     }
 
     fun contacts(): MutableList<Contact> {
@@ -90,6 +100,10 @@ class Store(private val context: Context) {
         if (pickup != null || (0 until rows.length()).any { rows.getJSONArray(it).length() < 6 })
             saveContacts(contacts)
         return contacts
+    }
+
+    fun hasWidget(contactId: String): Boolean = PickupWidget.ids(context).any {
+        prefs.getString("widget_$it",null) == contactId
     }
 
     fun bind(widget: Int, id: String?) = prefs.edit { putString("widget_$widget",id) }

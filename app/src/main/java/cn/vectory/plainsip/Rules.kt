@@ -1,5 +1,18 @@
 package cn.vectory.plainsip
 
+import java.text.Collator
+import java.util.Locale
+
+internal fun List<Contact>.sortedForDisplay(): List<Contact> {
+    val collator = Collator.getInstance(Locale.getDefault())
+    return sortedWith { a, b ->
+        compareValues(b.pinned, a.pinned).takeIf { it != 0 }
+            ?: collator.compare(a.name, b.name).takeIf { it != 0 }
+            ?: a.id.compareTo(b.id).takeIf { it != 0 }
+            ?: a.number.compareTo(b.number)
+    }
+}
+
 enum class Category(val label: Int) {
     DIRECT(R.string.direct), INTERNAL(R.string.internal), EXTERNAL(R.string.external), CITY(R.string.city)
 }
@@ -33,7 +46,8 @@ internal fun connectionFailure(code: Int) = code <= 0 || code == 408 || code == 
 data class Settings(val host: String, val port: String, val user: String,
                     val local: String, val externalLine: String,
                     val nickname: String = "", val password: String = "",
-                    val cityPrefix: String = "99", val backup: Endpoint? = null) {
+                    val cityPrefix: String = "99", val backup: Endpoint? = null,
+                    val persistent: Boolean = false) {
     val primary get() = Endpoint(host,port)
     val serverLabel get() = nickname.ifBlank { host }
     fun sameServer(other: Settings) = primary == other.primary && backup == other.backup && user == other.user && password == other.password

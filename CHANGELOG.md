@@ -1,3 +1,27 @@
+# v1.0.0
+
+Android 15+ · ARM64 · `cn.vectory.plainsip`
+
+- 新增可选的「持久模式」：开启后通过独立低打扰前台服务与常驻通知保持 SIP 后台注册（支持重连/关闭，通知不暴露账号、密码或号码）。
+- 桌面抢接及未连接拨号在单/双服务器下均等待注册就绪后再发起呼叫（主 5 秒 / 备 10 秒），取消或失败时正确透传诊断信息；网络恢复后不再卡在旧离线状态。
+- 自动录音容量上限固定为 100 MB，精简设置说明；通话中增加常驻录音指示、备注提示点，区分听筒/免提/蓝牙/有线音频路由图标及激活态；录音分享改为不可变缓存快照，避免转码竞态与旧录音被误清理。
+- 全面优化 UI/UX 与安全性：统一主题有界波纹与间距、修复「测试连接」按钮波纹、补齐字段级校验与密码清空提示、测试中断与切后台不残留草稿凭据；修复 `CallService` 前台启动/推广竞态及 `PendingIntent` 哈希碰撞；更新下载增加可取消进度条并在取消/来电时清理确认框与缓存安装包；精简中英文 README 并加入 Release badge；细化 SIP `401`/VPN 诊断信息。
+
+- Added optional Persistent Mode using a separate low-importance `specialUse` foreground service and ongoing privacy-safe notification (reconnect / turn off controls; no account, password, or number exposed).
+- Widget pickup and disconnected dialing now wait for registration readiness on both single- and backup-server setups (5 s primary / 10 s backup), surface specific failure diagnostics, handle cancellation cleanly, and recover from stale offline states once connectivity returns.
+- Fixed automatic recording storage limit at 100 MB with concise copy; added persistent in-call recording indicator, note dot, distinct earpiece/speaker/Bluetooth/wired audio icons and active state, and immutable recording share snapshots.
+- Broad UI/UX and reliability polish: theme-aware bounded ripples, standardized spacing/radii, 48 dp circular Test connection button ripple, field-level SIP validation with sticky password-cleared warning, draft credential cleanup on backgrounding, `CallService` foreground-promotion safety and UUID intent data, cancellable update progress and verified APK cleanup, concise bilingual READMEs with release badge, and sanitized SIP `401`/VPN diagnostics.
+
+### Source and notices / 对应源码与声明
+
+[PlainSIP source](https://github.com/mfreceiver/PlainSIP/tree/v1.0.0) · [Linphone Minimal SDK 5.5.52](https://gitlab.linphone.org/BC/public/linphone-sdk/-/tree/5.5.52) · [Build instructions and licenses](https://github.com/mfreceiver/PlainSIP/blob/v1.0.0/THIRD_PARTY.md) · [Notices and dependencies](https://github.com/mfreceiver/PlainSIP/tree/v1.0.0/licenses/5.5.52)
+
+获取完整 SDK 源码及子模块 / Fetch SDK sources including submodules
+
+```sh
+git clone --branch 5.5.52 --recurse-submodules https://gitlab.linphone.org/BC/public/linphone-sdk.git
+```
+
 # v0.9.0
 
 Android 15+ · ARM64 · `cn.vectory.plainsip`

@@ -57,11 +57,15 @@ class Phone(private val context: android.content.Context, private val session: S
     }
 
     fun dial(s: Settings, number: String) {
+        if (closing) return
         handler.postDelayed(timeout,35000)
+        if (!session.isReady(s)) status(context.getString(R.string.waiting_to_call), false)
         try {
-            session.prepareCall(s) { core,remote ->
-                if (core == null) end(context.getString(R.string.dial_failed))
-                else if (!closing) invite(core,remote,number)
+            session.prepareCall(s) { target ->
+                if (!closing) when (target) {
+                    is SipSession.CallTarget.Ready -> invite(target.core,target.remote,number)
+                    is SipSession.CallTarget.Failed -> end(target.detail.ifBlank { context.getString(target.state.label) })
+                }
             }
         } catch (_: Exception) {
             end(context.getString(R.string.dial_failed))
@@ -79,6 +83,7 @@ class Phone(private val context: android.content.Context, private val session: S
             val params = checkNotNull(core.createCallParams(null))
             if (recording != null) params.recordFile = recording.absolutePath
             call = checkNotNull(core.inviteAddressWithParams(address,params))
+            status(context.getString(R.string.calling_progress), false)
         } catch (e: Exception) {
             end(context.getString(R.string.dial_failed))
         }
@@ -115,7 +120,7 @@ class Phone(private val context: android.content.Context, private val session: S
         active.microphoneMuted = on
         return active.microphoneMuted == on
     }
-    data class Output(val id: String, val label: String, val selected: Boolean)
+    data class Output(val id: String, val label: String, val selected: Boolean, val iconRes: Int)
 
     private fun outputs(): List<AudioDevice> {
         val current = call?.outputAudioDevice?.id
@@ -134,20 +139,30 @@ class Phone(private val context: android.content.Context, private val session: S
     fun audioOutputs(): List<Output> {
         val selected = call?.outputAudioDevice?.id
         return outputs().map { device ->
+            val name = device.deviceName
+            fun named(label: String) = if (name.isNullOrBlank()) label else "$label · $name"
             val label = when (device.type) {
                 AudioDevice.Type.Speaker -> context.getString(R.string.speaker)
                 AudioDevice.Type.Earpiece -> context.getString(R.string.earpiece_name)
                 AudioDevice.Type.Bluetooth,AudioDevice.Type.BluetoothA2DP,AudioDevice.Type.HearingAid ->
-                    context.getString(R.string.bluetooth) + " · " + device.deviceName
+                    named(context.getString(R.string.bluetooth))
                 AudioDevice.Type.Headset,AudioDevice.Type.Headphones ->
-                    context.getString(R.string.wired) + " · " + device.deviceName
-                else -> device.deviceName.ifBlank { device.id }
+                    named(context.getString(R.string.wired))
+                else -> name.takeUnless { it.isBlank() } ?: device.id
             }
-            Output(device.id,label,device.id == selected)
+            val icon = when (device.type) {
+                AudioDevice.Type.Speaker -> R.drawable.ic_speaker
+                AudioDevice.Type.Bluetooth,AudioDevice.Type.BluetoothA2DP,AudioDevice.Type.HearingAid -> R.drawable.ic_bluetooth
+                AudioDevice.Type.Headset,AudioDevice.Type.Headphones -> R.drawable.ic_headset
+                else -> R.drawable.ic_earpiece
+            }
+            Output(device.id,label,device.id == selected,icon)
         }
     }
 
     val speakerEnabled get() = call?.outputAudioDevice?.type == AudioDevice.Type.Speaker
+    val outputIconRes get() = audioOutputs().firstOrNull { it.selected }?.iconRes
+        ?: if (speakerEnabled) R.drawable.ic_speaker else R.drawable.ic_earpiece
 
     fun sendDtmf(digit: Char): Boolean {
         val active = call ?: return false

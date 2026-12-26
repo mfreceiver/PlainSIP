@@ -389,9 +389,9 @@ class MainActivity : Activity() {
                         if (c.pinned) favoriteStar(true)
                         put(single(c.name,18,ink,true),0,1f)
                     })
-                    put(text(c.number,15,gray))
+                    put(text(c.number,15,gray).apply { includeFontPadding = false })
                     setOnClickListener { detail(c) }
-                },68,1f)
+                },54,1f)
                 line.put(icon(R.drawable.ic_call,getString(R.string.call_name,c.name),green,mint) { dial(c.dial(store.read()),c.name) })
                 page.put(line)
                 page.put(View(this).apply { setBackgroundColor(getColor(R.color.divider)) },1)
@@ -519,7 +519,6 @@ class MainActivity : Activity() {
         option(R.drawable.ic_dialpad,getString(R.string.rules)) { configure(false) }
         option(R.drawable.ic_permissions,getString(R.string.permission_check)) { permissionCheck.show() }
         option(R.drawable.ic_record,getString(R.string.auto_record)) { recordingOptions() }
-        option(R.drawable.ic_update,getString(R.string.check_updates)) { updates.check() }
         option(R.drawable.ic_info,getString(R.string.about)) {
             val version = packageManager.getPackageInfo(packageName,0).versionName
             AlertDialog.Builder(this).setTitle("PlainSIP  $version").setIcon(R.drawable.phone)
@@ -527,8 +526,10 @@ class MainActivity : Activity() {
                     val link = "https://github.com/mfreceiver/PlainSIP".toUri()
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW,link)) }.onFailure { toast(link.toString()) }
                 }
-                .setMessage(getString(R.string.about_text))
-                .setPositiveButton(getString(R.string.close),null).show()
+                .setMessage(R.string.about_text)
+                .setNegativeButton(R.string.close,null)
+                .setPositiveButton(R.string.check_updates) { _,_ -> updates.check() }
+                .show()
         }
     }
 

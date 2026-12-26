@@ -40,7 +40,6 @@
     <string name="auto_record">自动录音</string>
     <string name="overlay">通话悬浮窗</string>
     <string name="about">关于</string>
-    <string name="about_text">可信网络中的前台 SIP 电话。应用不接听来电，抢接请将交换机功能码添加为直拨联系人。\n\nAGPL-3.0-only · Linphone Minimal SDK 5.5.52\nUDP · G.711 PCMU / PCMA</string>
     <string name="record_calls">通话时自动录音</string>
     <string name="expiry">清理时限</string>
     <string name="never">永不</string>

@@ -14,7 +14,7 @@ A small SIP phone for a single PBX account on a trusted network. It registers in
 4. Add a 1×1 Speed dial widget and choose a contact. Tapping the widget calls that contact. Each widget displays a name and retains its own selection. Deleting a contact requires choosing again.
 5. Optional local recording is off by default. Obtain consent before enabling it. Play, favorite, annotate, share or delete recordings from History. Return to a call via the notification. With system overlay permission, a floating timer automatically appears when you leave an active call. Tap it to return.
 
-On first launch, PlainSIP requests microphone and notification access, plus local network permission on Android 17+. Review access under Settings → Permission check. Only tapping Check for updates contacts GitHub for updates. Both the installed and latest stable versions are shown. ARM64 users can download updates. The app checks SHA-256, package, version and signer before asking to open the system installer.
+On first launch, PlainSIP requests microphone and notification access, plus local network permission on Android 17+. Review access under Settings → Permission check. Only tapping Settings → About → Check for updates contacts GitHub for updates. Both the installed and latest stable versions are shown. ARM64 users can download updates. The app checks SHA-256, package, version and signer before asking to open the system installer.
 
 ## Development version 0.8.0-dev
 

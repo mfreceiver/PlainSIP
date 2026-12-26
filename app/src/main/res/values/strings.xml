@@ -40,7 +40,7 @@
     <string name="auto_record">Auto recording</string>
     <string name="overlay">Call overlay</string>
     <string name="about">About</string>
-    <string name="about_text">Foreground SIP phone for trusted networks. Incoming calls are declined. To pick up a call, add your PBX code as a direct contact.\n\nAGPL-3.0-only · Linphone Minimal SDK 5.5.52\nUDP · G.711 PCMU / PCMA</string>
+    <string name="about_text" translatable="false">AGPL-3.0-only</string>
     <string name="record_calls">Automatically record calls</string>
     <string name="expiry">Delete recordings after</string>
     <string name="never">Never</string>

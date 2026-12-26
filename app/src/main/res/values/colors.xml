@@ -1,0 +1,14 @@
+<resources>
+    <color name="screen">#F5F8F8</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="accent">#007063</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="soft">#D7F3EB</color>
+    <color name="primary">#173033</color>
+    <color name="secondary">#566B70</color>
+    <color name="danger">#B93949</color>
+    <color name="warning">#986000</color>
+    <color name="interrupted">#944096</color>
+    <color name="divider">#E0EAEA</color>
+    <color name="widget_bg">#006F62</color>
+</resources>

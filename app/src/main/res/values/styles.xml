@@ -2,8 +2,8 @@
     <color name="brand">#007064</color>
     <style name="PhoneTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#00796C</item>
-        <item name="android:windowBackground">#F5F8F8</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@color/screen</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>

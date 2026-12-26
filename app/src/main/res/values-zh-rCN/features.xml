@@ -1,0 +1,36 @@
+<resources>
+    <string name="rate">%1$s×</string>
+    <string name="redial">回填上次号码</string>
+    <string name="call_back">回拨 %1$s</string>
+    <string name="audio_route">通话音频设备</string>
+    <string name="earpiece_name">听筒</string>
+    <string name="bluetooth">蓝牙耳机</string>
+    <string name="wired">有线耳机</string>
+    <string name="enable_bluetooth">授权蓝牙耳机</string>
+    <string name="route_gone">设备已断开，请重新选择</string>
+    <string name="pause">暂停</string>
+    <string name="resume">继续播放</string>
+    <string name="skip">快进 10 秒</string>
+    <string name="rewind">后退 10 秒</string>
+    <string name="speed">播放速度 %1$s</string>
+    <string name="seek">录音进度</string>
+    <string name="choose_icon">选择组件图标</string>
+    <string name="icon_image">从设备选取图片</string>
+    <string name="icon_bad">无法读取图片，请选择其他图片</string>
+    <string name="icon_office">办公楼</string>
+    <string name="icon_home">住宅</string>
+    <string name="icon_team">团队</string>
+    <string name="icon_person">联系人</string>
+    <string name="permission_reason">授权用途</string>
+    <string name="permission_details">麦克风用于通话，通知可让你返回通话或挂断。Android 17 起，连接本地交换机需要局域网权限，系统可能显示为「附近的设备」。蓝牙耳机需要连接附近设备的权限。\n\n悬浮窗和安装更新均为可选。拒绝后可在应用设置中重新授权。</string>
+    <string name="diagnose">注册诊断</string>
+    <string name="retry">重试</string>
+    <string name="network_help">请连接交换机所在的网络，核对服务器地址及 UDP 端口。</string>
+    <string name="lan_help">未授予局域网权限。如使用本地交换机，请在权限检查中授权。</string>
+    <string name="offline_help">没有可用网络，请检查 Wi-Fi 或移动网络。</string>
+    <string name="unknown_account">服务器找不到该账号，请核对账号及域名。</string>
+    <string name="busy_server">服务器暂不可用，请稍后重试或联系管理员。</string>
+    <string name="expiry_short">服务器要求更长的注册周期，请联系管理员。</string>
+    <string name="sip_error">SIP %1$d · %2$s</string>
+    <string name="other_error">请联系管理员并提供此状态码。</string>
+</resources>

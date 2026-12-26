@@ -1,5 +1,6 @@
 package cn.vectory.plainsip
 
+import androidx.core.content.edit
 import android.content.Context
 import org.json.JSONObject
 import java.io.File
@@ -20,8 +21,10 @@ class History(context: Context) {
     val maxMB get() = storageLimitFor(prefs.getInt("maxMB",0))
     @Synchronized fun configure(enabled: Boolean, hours: Int, maxMB: Int) {
         require(hours in listOf(0,24,48,72) && maxMB in storageLimits)
-        prefs.edit().putBoolean("automatic",enabled).putInt("hours",hours)
-            .putInt("maxMB",maxMB).apply()
+        prefs.edit {
+            putBoolean("automatic",enabled).putInt("hours",hours)
+            putInt("maxMB",maxMB)
+        }
     }
 
     fun begin(title: String, number: String, pickup: Boolean) =
@@ -31,7 +34,7 @@ class History(context: Context) {
         val data = JSONObject().put("time",e.time).put("title",e.title).put("number",e.number)
             .put("pickup",e.pickup).put("seconds",e.seconds).put("result",e.result)
         data.put("favorite",e.favorite).put("note",e.note)
-        prefs.edit().putString(e.id,data.toString()).apply()
+        prefs.edit { putString(e.id,data.toString()) }
     }
 
     fun entries() = prefs.all.mapNotNull { (key,value) ->
@@ -117,7 +120,7 @@ class History(context: Context) {
     }
     fun delete(e: Entry): Boolean {
         if (!deleteAudio(e)) return false
-        prefs.edit().remove(e.id).apply()
+        prefs.edit { remove(e.id) }
         return true
     }
 }

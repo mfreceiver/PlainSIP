@@ -1,5 +1,6 @@
 package cn.vectory.plainsip
 
+import androidx.core.net.toUri
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
@@ -23,11 +24,16 @@ class MainActivity : Activity() {
     private var tab = 1
     private var digits = ""
     private var phone: Phone? = null
-    private val green = Color.rgb(0,112,99)
-    private val mint = Color.rgb(215,243,235)
-    private val ink = Color.rgb(23,48,51)
-    private val gray = Color.rgb(86,107,112)
-    private val white = Color.WHITE
+    private val green get() = getColor(R.color.accent)
+    private val mint get() = getColor(R.color.soft)
+    private val ink get() = getColor(R.color.primary)
+    private val gray get() = getColor(R.color.secondary)
+    private val surface get() = getColor(R.color.surface)
+    private val onAccent get() = getColor(R.color.on_accent)
+    private val danger get() = getColor(R.color.danger)
+    private val landscape get() = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    private var pendingTheme = false
+    private var lastConfig = android.content.res.Configuration()
     private lateinit var root: SwipeTabs
     private val permissionCheck by lazy { PermissionCheck(this) }
     private var expandedEntry: String? = null
@@ -54,10 +60,11 @@ class MainActivity : Activity() {
     private fun renderRegistration() {
         val color = when (registration) {
             Registration.READY -> green
-            Registration.FAILED, Registration.TIMEOUT, Registration.OFFLINE -> Color.rgb(178,56,38)
+            Registration.FAILED, Registration.TIMEOUT, Registration.OFFLINE -> danger
             else -> gray
         }
         badge?.apply {
+            tooltipText = getString(if (color == danger) R.string.diagnose else R.string.register)
             text = getString(R.string.registration_badge,getString(registration.label))
             setTextColor(color)
             contentDescription = "SIP ${getString(registration.label)} $detail"
@@ -124,17 +131,27 @@ class MainActivity : Activity() {
         background = RippleDrawable(ColorStateList.valueOf(0x28008076),shape(bg,48),null)
         setOnClickListener { action(this) }
     }
-    private fun statusHeader(title: String) {
+    private fun statusHeader(title: String, container: LinearLayout = page) {
         val line = row()
-        line.put(text(title,28,ink,true),54,1f)
+        line.put(single(title,26,ink,true),54,1f)
         badge = text("",14,green,true).apply {
             setPadding(dp(12),0,dp(12),0)
-            background = shape(white)
-            setOnClickListener { if (store.read().error() != null) configure(true) else register(refresh=true) }
-            tooltipText = getString(R.string.register)
+            background = shape(surface)
+            setOnClickListener {
+                when {
+                    store.read().error() != null -> configure(true)
+                    registration in listOf(Registration.FAILED,Registration.TIMEOUT,Registration.OFFLINE) ->
+                        AlertDialog.Builder(this@MainActivity).setTitle(R.string.diagnose)
+                            .setMessage(listOf(getString(registration.label),detail).joinToString("\n\n"))
+                            .setNeutralButton(R.string.permission_check) { _,_ -> permissionCheck.show() }
+                            .setNegativeButton(R.string.sip_server) { _,_ -> configure(true) }
+                            .setPositiveButton(R.string.retry) { _,_ -> register(refresh=true) }.show()
+                    else -> register(refresh=true)
+                }
+            }
         }
-        line.put(badge!!,38)
-        page.put(line)
+        line.put(badge!!,48)
+        container.put(line)
         renderRegistration()
     }
     private fun dp(n: Int) = (resources.displayMetrics.density * n).toInt()
@@ -142,7 +159,16 @@ class MainActivity : Activity() {
     private fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
     private fun LinearLayout.put(v: View, height: Int = 0, weight: Float = 0f) {
         val width = if (orientation == LinearLayout.VERTICAL) -1 else if (weight > 0) 0 else -2
-        addView(v, LinearLayout.LayoutParams(width, if (height > 0) dp(height) else if (weight > 0 && orientation == LinearLayout.VERTICAL) 0 else -2, weight))
+        val cellHeight = when {
+            height > 0 && (v is TextView || v is LinearLayout) -> {
+                v.minimumHeight = maxOf(v.minimumHeight,dp(height))
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            }
+            height > 0 -> dp(height)
+            weight > 0 && orientation == LinearLayout.VERTICAL -> 0
+            else -> ViewGroup.LayoutParams.WRAP_CONTENT
+        }
+        addView(v, LinearLayout.LayoutParams(width,cellHeight,weight))
     }
     private fun text(label: String, size: Int = 16, color: Int = ink, bold: Boolean = false) =
         TextView(this).apply {
@@ -152,7 +178,7 @@ class MainActivity : Activity() {
             if (bold) setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER_VERTICAL
         }
-    private fun button(label: String, bg: Int = white, fg: Int = green, size: Int = 17,
+    private fun button(label: String, bg: Int = surface, fg: Int = green, size: Int = 17,
                        click: (TextView) -> Unit) = text(label, size, fg, true).apply {
         gravity = Gravity.CENTER
         setPadding(dp(12),0,dp(12),0)
@@ -170,23 +196,37 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        lastConfig.setTo(resources.configuration)
         root = SwipeTabs(this)
         root.switch = { delta ->
             val next = tab + delta
             if (next in 0..3 && phone == null && pending == null) show(next)
         }
-        root.setOnApplyWindowInsetsListener { v, i ->
+        fun applyInsets(i: WindowInsets) {
             val bars = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
-            v.setPadding(dp(16)+bars.left,bars.top,dp(16)+bars.right,bars.bottom+dp(8))
-            i
+            val side = dp(if (resources.configuration.screenWidthDp < 370) 8 else 16)
+            root.setPadding(side+bars.left,bars.top,side+bars.right,bars.bottom+dp(8))
         }
+        applyInsets(windowManager.currentWindowMetrics.windowInsets)
+        root.setOnApplyWindowInsetsListener { _,i -> applyInsets(i); i }
         setContentView(root)
+        root.requestApplyInsets()
         tab = state?.getInt("tab") ?: 1
         digits = state?.getString("digits") ?: ""
         show(tab)
         if (state == null && intent.action != QUICK_CALL) permissionCheck.firstLaunch()
         if (state == null && !intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) consume(intent)
+    }
+
+    override fun onConfigurationChanged(config: android.content.res.Configuration) {
+        super.onConfigurationChanged(config)
+        val themeChanged = config.isNightModeActive != lastConfig.isNightModeActive || config.fontScale != lastConfig.fontScale
+        val rotated = config.orientation != lastConfig.orientation
+        lastConfig.setTo(config)
+        if (themeChanged) {
+            if (phone == null && pending == null) recreate() else pendingTheme = true
+        } else if (rotated && phone == null && tab == 1) show(tab)
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -217,14 +257,15 @@ class MainActivity : Activity() {
         root.enabledForTabs = true
         expandedEntry = null
         tab = index
+        stopPlayer()
         root.removeAllViews()
-        page = column().apply { setPadding(dp(4),dp(12),dp(4),dp(16)) }
+        page = column().apply { setPadding(dp(4),dp(if (landscape) 2 else 12),dp(4),dp(8)) }
         root.put(ScrollView(this).apply { isFillViewport = true; addView(page) },0,1f)
         badge = null
-        stopPlayer()
         root.setBackgroundColor(Color.TRANSPARENT)
         @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.decorView.systemUiVisibility = if (resources.configuration.isNightModeActive) 0 else
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         val nav = row()
         val icons = listOf(R.drawable.ic_contacts,R.drawable.ic_dialpad,R.drawable.ic_history,R.drawable.ic_settings)
         listOf(getString(R.string.contacts),getString(R.string.dial),getString(R.string.history),getString(R.string.settings)).forEachIndexed { i, title ->
@@ -249,37 +290,60 @@ class MainActivity : Activity() {
     }
     private fun keypad() {
         val s = store.read()
-        statusHeader(getString(R.string.dial))
+        val compact = landscape || resources.configuration.screenHeightDp < 690
+        val left = if (landscape) column() else page
+        val pad = if (landscape) column() else page
+        if (landscape) {
+            val split = row().apply { gravity = Gravity.TOP }
+            left.setPadding(0,0,dp(12),0)
+            split.put(left,0,1f)
+            split.put(pad,0,1f)
+            page.put(split)
+        }
+        statusHeader(getString(R.string.dial),left)
         if (s.error() != null) {
-            page.put(text(getString(R.string.welcome),15,gray))
-            page.put(button(getString(R.string.setup),mint) { configure(true) },52)
-        } else page.put(text("${s.user}  ·  ${s.serverLabel}",14,gray),26)
-        page.put(View(this),0,1f)
-        val display = text("",34,ink,true).apply { gravity = Gravity.CENTER; setSingleLine() }
-        fun refresh() { display.text = digits }
+            if (!compact) left.put(text(getString(R.string.welcome),15,gray))
+            left.put(button(getString(R.string.setup),mint) { configure(true) },48)
+        } else left.put(single("${s.user}  ·  ${s.serverLabel}",14,gray),26)
+        if (!landscape) left.put(View(this),0,1f)
+        val display = text("",34,ink,true).apply {
+            gravity = Gravity.CENTER
+            setSingleLine()
+            setAutoSizeTextTypeUniformWithConfiguration(14,34,1,android.util.TypedValue.COMPLEX_UNIT_SP)
+            ellipsize = android.text.TextUtils.TruncateAt.START
+        }
+        val actions = row()
+        fun refresh() {
+            display.text = digits
+            val label = getString(if (digits.isEmpty()) R.string.redial else R.string.call)
+            actions.getChildAt(0)?.let { it.contentDescription = label; it.tooltipText = label }
+        }
         val line = row()
-        line.addView(View(this),dp(48),dp(48))
-        line.put(display,60,1f)
+        if (!compact) line.addView(View(this),dp(48),dp(48))
+        line.put(display,if (compact) 48 else 60,1f)
         line.put(icon(R.drawable.ic_delete,getString(R.string.backspace),gray) {
             digits = digits.dropLast(1); refresh()
         }.apply {
             contentDescription = getString(R.string.backspace)
             setOnLongClickListener { digits = ""; refresh(); true }
         })
-        page.put(line)
-        refresh()
+        left.put(line)
         for (keys in listOf("123","456","789","*0#")) {
             val r = row()
-            keys.forEach { k -> r.cell(button(k.toString(),white,ink,25) {
+            keys.forEach { k -> r.cell(button(k.toString(),surface,ink,25) {
                 if (digits.length < 20) { digits += k; refresh() }
-            }) }
-            page.put(r)
+            },if (compact) 48 else 58) }
+            pad.put(r)
         }
-        val actions = row()
-        actions.cell(icon(R.drawable.ic_call,getString(R.string.call),white,green) {
-            if (digits.isEmpty()) toast(getString(R.string.enter_number)) else dial(digits,digits)
-        })
-        page.put(actions)
+        actions.cell(icon(R.drawable.ic_call,getString(R.string.call),onAccent,green) {
+            if (digits.isNotEmpty()) dial(digits,digits)
+            else {
+                digits = history.entries().firstOrNull()?.number.orEmpty()
+                if (digits.isEmpty()) toast(getString(R.string.enter_number)) else refresh()
+            }
+        },if (compact) 48 else 58)
+        left.put(actions)
+        refresh()
         val pins = contacts.filter { it.pinned }
         if (pins.isNotEmpty()) {
             val bar = row()
@@ -290,7 +354,7 @@ class MainActivity : Activity() {
                     setOnLongClickListener { detail(c); true }
                 },48)
             }
-            page.put(bar)
+            left.put(bar)
         }
     }
 
@@ -313,7 +377,7 @@ class MainActivity : Activity() {
                 },68,1f)
                 line.put(icon(R.drawable.ic_call,getString(R.string.call_name,c.name),green,mint) { dial(c.dial(store.read()),c.name) })
                 page.put(line)
-                page.put(View(this).apply { setBackgroundColor(0xffe0eaea.toInt()) },1)
+                page.put(View(this).apply { setBackgroundColor(getColor(R.color.divider)) },1)
             }
         }
     }
@@ -381,7 +445,7 @@ class MainActivity : Activity() {
                 contentDescription = getString(kind.label)
                 textSize = 14f
                 setOnCheckedChangeListener { _,checked ->
-                    setTextColor(if (checked) white else green)
+                    setTextColor(if (checked) onAccent else green)
                     background = shape(if (checked) green else Color.TRANSPARENT,12)
                 }
                 setTextColor(green)
@@ -421,7 +485,7 @@ class MainActivity : Activity() {
     private fun EditText.value() = text.toString().trim()
     private fun option(image: Int, name: String, summary: String, click: () -> Unit) {
         val item = row().apply {
-            background = RippleDrawable(ColorStateList.valueOf(0x20007063),shape(white),null)
+            background = RippleDrawable(ColorStateList.valueOf(0x20007063),shape(surface),null)
             setPadding(dp(12),dp(14),dp(10),dp(14))
             setOnClickListener { click() }
         }
@@ -470,7 +534,7 @@ class MainActivity : Activity() {
                     .setPositiveButton(getString(R.string.grant)) { _,_ ->
                         overlay.enabled = true
                         val intent = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            android.net.Uri.parse("package:$packageName"))
+                            "package:$packageName".toUri())
                         runCatching { startActivity(intent) }.onFailure {
                             overlay.enabled = false
                             toast(getString(R.string.grant_overlay))
@@ -483,7 +547,7 @@ class MainActivity : Activity() {
         option(R.drawable.ic_info,getString(R.string.about),"PlainSIP  ·  $version") {
             AlertDialog.Builder(this).setTitle("PlainSIP  $version").setIcon(R.drawable.phone)
                 .setNeutralButton(R.string.source) { _,_ ->
-                    val link = android.net.Uri.parse("https://github.com/mfreceiver/PlainSIP")
+                    val link = "https://github.com/mfreceiver/PlainSIP".toUri()
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW,link)) }.onFailure { toast(link.toString()) }
                 }
                 .setMessage(getString(R.string.about_text))
@@ -522,9 +586,9 @@ class MainActivity : Activity() {
             selectedMB = limit
             limits.forEach { (mb,view) ->
                 view.isSelected = mb == limit
-                view.setTextColor(if (view.isSelected) white else ink)
+                view.setTextColor(if (view.isSelected) onAccent else ink)
                 view.background = RippleDrawable(ColorStateList.valueOf(0x28007063),
-                    shape(if (view.isSelected) green else 0xffedf3f2.toInt(),12),null)
+                    shape(if (view.isSelected) green else mint,12),null)
             }
         }
         storageLimits.chunked(3).forEach { group ->
@@ -618,7 +682,13 @@ class MainActivity : Activity() {
         }
     }
 
+    private var playbackPanel: LinearLayout? = null
+    private var progressTick: Runnable? = null
     private fun stopPlayer() {
+        progressTick?.let { root.removeCallbacks(it) }
+        progressTick = null
+        playbackPanel?.let { root.removeView(it) }
+        playbackPanel = null
         player?.release()
         player = null
         playing?.let { playTag(it,false) }
@@ -633,17 +703,107 @@ class MainActivity : Activity() {
         player = media
         playing = control
         playTag(control,true)
+        fun failed() {
+            if (media == player) {
+                stopPlayer()
+                toast(getString(R.string.play_failed))
+            }
+        }
         runCatching {
             media.setDataSource(history.file(e).absolutePath)
             media.setOnCompletionListener { if (it == player) stopPlayer() }
-            media.setOnErrorListener { p,_,_ ->
-                if (p == player) { stopPlayer(); toast(getString(R.string.play_failed)) }
-                true
+            media.setOnErrorListener { _,_,_ -> failed(); true }
+            media.setOnPreparedListener {
+                if (it == player) runCatching {
+                    it.start()
+                    playbackControls(it)
+                }.onFailure { failed() }
             }
-            media.setOnPreparedListener { if (it == player) it.start() }
             media.prepareAsync()
-        }.onFailure { stopPlayer(); toast(getString(R.string.play_failed)) }
+        }.onFailure { failed() }
     }
+
+    private fun playbackControls(media: android.media.MediaPlayer) {
+        val panel = column().apply { background = shape(surface) }
+        val duration = media.duration.coerceAtLeast(1)
+        fun time(ms: Int) = android.text.format.DateUtils.formatElapsedTime(ms / 1000L)
+        val progress = row()
+        val elapsed = text(time(0),13,gray)
+        val seek = SeekBar(this).apply {
+            max = duration
+            contentDescription = getString(R.string.seek)
+        }
+        var dragging = false
+        fun jump(position: Int) {
+            val target = position.coerceIn(0,duration)
+            media.seekTo(target.toLong(),android.media.MediaPlayer.SEEK_CLOSEST)
+            seek.progress = target
+            elapsed.text = time(target)
+        }
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onStartTrackingTouch(bar: SeekBar) { dragging = true }
+            override fun onStopTrackingTouch(bar: SeekBar) {
+                dragging = false
+                if (player === media) jump(bar.progress)
+            }
+            override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
+                if (fromUser && player === media) {
+                    elapsed.text = time(value)
+                    if (!dragging) jump(value)
+                }
+            }
+        })
+        progress.setPadding(dp(12),0,dp(12),0)
+        progress.put(elapsed)
+        progress.put(seek,48,1f)
+        progress.put(text(time(duration),13,gray))
+        panel.put(progress)
+        val controls = row().apply { gravity = Gravity.CENTER }
+        val tick = object : Runnable {
+            override fun run() {
+                if (player !== media) return
+                if (!dragging) {
+                    seek.progress = media.currentPosition
+                    elapsed.text = time(seek.progress)
+                }
+                if (media.isPlaying) root.postDelayed(this,300)
+            }
+        }
+        progressTick = tick
+        controls.put(icon(R.drawable.ic_rewind,getString(R.string.rewind)) { jump(media.currentPosition-10000) })
+        controls.put(icon(R.drawable.ic_pause,getString(R.string.pause),onAccent,green) {
+            val paused = media.isPlaying
+            if (paused) media.pause() else media.start()
+            it.setImageResource(if (paused) R.drawable.ic_play else R.drawable.ic_pause)
+            it.contentDescription = getString(if (paused) R.string.resume else R.string.pause)
+            it.tooltipText = it.contentDescription
+            root.removeCallbacks(tick)
+            tick.run()
+        })
+        controls.put(icon(R.drawable.ic_skip,getString(R.string.skip)) { jump(media.currentPosition+10000) })
+        val rates = floatArrayOf(1f,1.25f,1.5f,2f,0.75f)
+        var rate = 0
+        val speed = button("1×",size=14) {
+            val next = (rate+1) % rates.size
+            val wasPlaying = media.isPlaying
+            runCatching {
+                media.playbackParams = media.playbackParams.setSpeed(rates[next])
+                if (!wasPlaying) media.pause()
+                rate = next
+                it.text = getString(R.string.rate,java.text.NumberFormat.getNumberInstance().format(rates[rate]))
+                it.contentDescription = getString(R.string.speed,it.text)
+            }.onFailure { toast(getString(R.string.play_failed)) }
+        }
+        speed.setPadding(dp(4),0,dp(4),0)
+        speed.contentDescription = getString(R.string.speed,speed.text)
+        controls.put(speed)
+        controls.put(icon(R.drawable.ic_stop,getString(R.string.stop_play)) { stopPlayer() })
+        panel.put(controls)
+        playbackPanel = panel
+        root.addView(panel,1,LinearLayout.LayoutParams(-1,-2))
+        tick.run()
+    }
+
     private fun single(label: String, size: Int, color: Int, bold: Boolean = false) =
         text(label,size,color,bold).apply {
             setSingleLine()
@@ -662,15 +822,15 @@ class MainActivity : Activity() {
             val title = if (e.pickup) getString(R.string.pickup_call) else e.title
             val (image,color,label) = when (e.result) {
                 "connected" -> Triple(R.drawable.ic_outgoing,green,R.string.connected)
-                "cancelled" -> Triple(R.drawable.ic_cancelled,0xff9a6100.toInt(),R.string.cancelled)
-                "interrupted" -> Triple(R.drawable.ic_interrupted,0xff944096.toInt(),R.string.interrupted)
-                else -> Triple(R.drawable.ic_unanswered,0xffb93949.toInt(),R.string.unanswered)
+                "cancelled" -> Triple(R.drawable.ic_cancelled,getColor(R.color.warning),R.string.cancelled)
+                "interrupted" -> Triple(R.drawable.ic_interrupted,getColor(R.color.interrupted),R.string.interrupted)
+                else -> Triple(R.drawable.ic_unanswered,danger,R.string.unanswered)
             }
             val status = if (e.result == "connected") android.text.format.DateUtils.formatElapsedTime(e.seconds)
                 else getString(label)
             val card = column().apply {
                 setPadding(dp(10),dp(6),dp(10),dp(6))
-                background = RippleDrawable(ColorStateList.valueOf(0x20007063),shape(white,14),null)
+                background = RippleDrawable(ColorStateList.valueOf(0x20007063),shape(surface,14),null)
             }
             val line = row()
             line.addView(ImageView(this).apply {
@@ -683,7 +843,7 @@ class MainActivity : Activity() {
             val headline = row()
             val star = ImageView(this).apply {
                 setImageResource(R.drawable.ic_starred)
-                setColorFilter(0xffb87500.toInt())
+                setColorFilter(getColor(R.color.warning))
                 contentDescription = getString(R.string.favorite)
                 visibility = if (e.favorite) View.VISIBLE else View.GONE
                 setPadding(0,0,dp(4),0)
@@ -691,14 +851,19 @@ class MainActivity : Activity() {
             headline.addView(star,dp(20),dp(16))
             headline.put(single(title,16,ink,true),26,1f)
             val date = text(format.format(java.util.Date(e.time)),12,gray)
-            headline.put(date,26)
+            val stacked = resources.configuration.fontScale >= 1.3f || resources.configuration.screenWidthDp < 350
+            if (!stacked) headline.put(date,26)
             info.put(headline)
             val second = row()
             second.put(text(status,13,color),24)
             val preview = single(e.note,13,gray).apply { setPadding(dp(8),0,0,0) }
             second.put(preview,24,1f)
             info.put(second)
+            if (stacked) info.put(date)
             line.put(info,0,1f)
+            val callback = icon(R.drawable.ic_call,getString(R.string.call_back,e.number),green) {
+                dial(e.number,title)
+            }
             card.put(line)
             val playback = if (recorded) {
                 val tag = text("",12,green,true).apply {
@@ -708,16 +873,19 @@ class MainActivity : Activity() {
                 val hit = FrameLayout(this)
                 hit.addView(tag,FrameLayout.LayoutParams(-2,dp(26),Gravity.CENTER))
                 hit.setOnClickListener { play(e,tag) }
+                hit.minimumWidth = dp(48)
                 hit.setPadding(dp(6),0,0,0)
                 playTag(tag,false)
                 line.put(hit,50)
                 hit
             } else null
+            line.put(callback,48)
             card.setOnClickListener {
                 val wasOpen = expandedEntry == e.id
                 collapse?.invoke()
                 if (wasOpen) return@setOnClickListener
                 expandedEntry = e.id
+                callback.visibility = View.GONE
                 date.visibility = View.GONE
                 star.visibility = View.GONE
                 preview.text = ""
@@ -731,10 +899,11 @@ class MainActivity : Activity() {
                     if (note.hasFocus()) window.insetsController?.hide(WindowInsets.Type.ime())
                     if (playback != null) {
                         (playback.parent as LinearLayout).removeView(playback)
-                        line.put(playback,50)
+                        line.addView(playback,line.indexOfChild(callback))
                     }
                     card.removeView(form)
                     headline.removeView(actions)
+                    callback.visibility = View.VISIBLE
                     date.visibility = View.VISIBLE
                     star.visibility = if (e.favorite) View.VISIBLE else View.GONE
                     preview.text = e.note
@@ -743,7 +912,7 @@ class MainActivity : Activity() {
                 }
                 fun favoriteIcon(v: ImageButton) {
                     v.setImageResource(if (e.favorite) R.drawable.ic_starred else R.drawable.ic_star)
-                    v.setColorFilter(if (e.favorite) 0xffb87500.toInt() else gray)
+                    v.setColorFilter(if (e.favorite) getColor(R.color.warning) else gray)
                     v.isSelected = e.favorite
                     v.contentDescription = getString(if (e.favorite) R.string.unfavorite else R.string.keep)
                     v.tooltipText = v.contentDescription
@@ -753,7 +922,7 @@ class MainActivity : Activity() {
                     history.save(e)
                     favoriteIcon(it)
                 }.also { favoriteIcon(it) })
-                actions.put(icon(R.drawable.ic_trash,getString(R.string.remove_entry),0xffb93949.toInt()) { remove(e,false) })
+                actions.put(icon(R.drawable.ic_trash,getString(R.string.remove_entry),danger) { remove(e,false) })
                 actions.put(icon(R.drawable.ic_save,getString(R.string.save)) {
                     e = e.copy(note=note.value().replace(Regex("[\\r\\n]+")," "))
                     history.save(e)
@@ -791,7 +960,7 @@ class MainActivity : Activity() {
                 runCatching { startActivity(RecordingProvider.share(this,e.id)) }
                     .onFailure { toast(getString(R.string.share_failed)) }
             },48)
-            buttons.cell(button(getString(R.string.remove_audio),white,0xffb93949.toInt(),14) {
+            buttons.cell(button(getString(R.string.remove_audio),surface,danger,14) {
                 remove(e,true)
             },48)
             form.put(buttons)
@@ -805,7 +974,8 @@ class MainActivity : Activity() {
         graphic.setBounds(0,0,dp(15),dp(15))
         tag.setCompoundDrawables(graphic,null,null,null)
         tag.compoundDrawablePadding = dp(3)
-        tag.text = if (active) getString(R.string.playing) else getString(R.string.recorded)
+        tag.text = if (resources.configuration.screenWidthDp < 400 || resources.configuration.fontScale > 1.15f) ""
+            else getString(if (active) R.string.playing else R.string.recorded)
         (tag.parent as View).contentDescription = if (active) getString(R.string.stop_play) else getString(R.string.play)
     }
 
@@ -817,6 +987,33 @@ class MainActivity : Activity() {
                 if (!ok) toast(getString(R.string.delete_failed))
                 show(2)
             }.show()
+    }
+
+    private var routeChanged: (() -> Unit)? = null
+    private var audioDialog: AlertDialog? = null
+    private fun audioDevices() {
+        val active = phone ?: return
+        val devices = runCatching { active.audioOutputs() }.getOrElse {
+            toast(getString(R.string.audio_failed))
+            return
+        }
+        if (devices.isEmpty()) toast(getString(R.string.audio_failed))
+        val builder = AlertDialog.Builder(this).setTitle(R.string.audio_route)
+            .setNegativeButton(R.string.cancel,null)
+            .setSingleChoiceItems(devices.map { it.label }.toTypedArray(),devices.indexOfFirst { it.selected }) { d,index ->
+                d.dismiss()
+                if (active !== phone) return@setSingleChoiceItems
+                runCatching {
+                    if (!active.selectOutput(devices[index].id)) toast(getString(R.string.route_gone))
+                    routeChanged?.invoke()
+                }.onFailure { toast(getString(R.string.audio_failed)) }
+            }
+        if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            builder.setNeutralButton(R.string.enable_bluetooth) { _,_ ->
+                requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT),PermissionCheck.BLUETOOTH)
+            }
+        }
+        audioDialog = builder.show()
     }
 
     private fun dial(number: String, title: String) {
@@ -843,13 +1040,13 @@ class MainActivity : Activity() {
             intArrayOf(0xff195d59.toInt(),0xff103d40.toInt(),0xff0c272e.toInt()))
         val pale = 0xffb7e9de.toInt()
         val panel = 0xff305155.toInt()
-        fun center(label: String,size: Int,color: Int = white,bold: Boolean = false) =
+        fun center(label: String,size: Int,color: Int = Color.WHITE,bold: Boolean = false) =
             text(label,size,color,bold).apply { gravity = Gravity.CENTER }
         val state = center(getString(R.string.calling_progress),16,pale)
         val clock = Chronometer(this).apply {
             gravity = Gravity.CENTER
             textSize = 26f
-            setTextColor(white)
+            setTextColor(Color.WHITE)
             typeface = Typeface.MONOSPACE
             visibility = View.INVISIBLE
         }
@@ -868,8 +1065,10 @@ class MainActivity : Activity() {
             addView(inner,FrameLayout.LayoutParams(dp(108),dp(108),Gravity.CENTER))
         }
         content.addView(avatar,dp(140),dp(140))
-        content.put(View(this),20)
-        content.put(center(title,30,white,true),56)
+        content.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
+            avatar.visibility = if (landscape || resources.configuration.screenHeightDp < 630) View.GONE else View.VISIBLE
+        }
+        content.put(center(title,30,Color.WHITE,true),56)
         if (number != title) content.put(center(number,16,pale),30)
         content.put(state,34)
         content.put(clock,44)
@@ -877,15 +1076,18 @@ class MainActivity : Activity() {
         content.put(indicator,44)
         content.put(View(this),0,1.4f)
         val controls = row().apply { gravity = Gravity.CENTER }
-        fun control(id: Int, label: String, color: Int, size: Int, action: (ImageButton) -> Unit) {
+        fun control(id: Int, label: String, color: Int, size: Int, action: (ImageButton) -> Unit): ImageButton {
             val wrap = FrameLayout(this)
-            wrap.addView(icon(id,label,white,color,action),FrameLayout.LayoutParams(dp(size),dp(size),Gravity.CENTER))
+            val button = icon(id,label,Color.WHITE,color,action)
+            val width = minOf(dp(size), (resources.displayMetrics.widthPixels-dp(40))/4)
+            wrap.addView(button,FrameLayout.LayoutParams(width,width,Gravity.CENTER))
             controls.put(wrap,90,1f)
+            return button
         }
         fun toggle(v: ImageButton,on: Boolean,description: String) {
             v.isSelected = on
-            v.setColorFilter(if (on) ink else white)
-            v.background = shape(if (on) mint else panel,48)
+            v.setColorFilter(if (on) onAccent else Color.WHITE)
+            v.background = shape(if (on) green else panel,48)
             v.contentDescription = description
             v.tooltipText = description
         }
@@ -896,13 +1098,13 @@ class MainActivity : Activity() {
             it.setImageResource(if (on) R.drawable.ic_muted else R.drawable.ic_mic)
         }
         control(R.drawable.ic_hangup,getString(R.string.hangup),0xffeb4759.toInt(),78) { phone?.end() }
-        control(R.drawable.ic_speaker,getString(R.string.speaker),panel,64) {
-            val on = !it.isSelected
-            if (phone?.speaker(on) == true) toggle(it,on,if (on) getString(R.string.earpiece) else getString(R.string.speaker))
-            else toast(getString(R.string.audio_failed))
+        val speaker = control(R.drawable.ic_speaker,getString(R.string.speaker),panel,60) {
+            if (!runCatching { phone?.toggleSpeaker() == true }.getOrDefault(false)) audioDevices()
+            else toggle(it,phone?.speakerEnabled() == true,getString(R.string.speaker))
         }
-        content.put(controls)
-        content.put(View(this),44)
+        control(R.drawable.ic_headset,getString(R.string.audio_route),panel,60) { audioDevices() }
+        routeChanged = { toggle(speaker,phone?.speakerEnabled() == true,getString(R.string.speaker)) }
+        root.put(controls)
         var connectedAt = 0L
         val back = android.window.OnBackInvokedCallback { moveTaskToBack(true) }
         onBackInvokedDispatcher.registerOnBackInvokedCallback(
@@ -930,7 +1132,7 @@ class MainActivity : Activity() {
                 CallService.update(this,entry.id,getString(R.string.in_call),true,false)
             }
         }
-        phone = Phone(applicationContext,session,audio,{ msg,connected ->
+        phone = Phone(applicationContext,session,audio,{ routeChanged?.invoke() },{ msg,connected ->
             state.text = msg
             if (connected && connectedAt == 0L) {
                 connectedAt = SystemClock.elapsedRealtime()
@@ -946,6 +1148,9 @@ class MainActivity : Activity() {
             CallService.update(this,entry.id,msg,connected,recorded && !stopped)
         }, { reason,cancelled ->
             overlay.hide()
+            audioDialog?.dismiss()
+            audioDialog = null
+            routeChanged = null
             CallService.finish(this,entry.id)
             clock.stop()
             val seconds = if (connectedAt == 0L) 0 else (SystemClock.elapsedRealtime()-connectedAt)/1000
@@ -962,7 +1167,7 @@ class MainActivity : Activity() {
             if (!isDestroyed && !isFinishing) {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 digits = ""
-                show(tab)
+                if (pendingTheme) recreate() else show(tab)
                 toast(if (connectedAt != 0L && history.automatic && (failed || !recorded)) getString(R.string.not_saved) else reason)
             }
         })
@@ -973,6 +1178,14 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code,names,results)
+        if (code == PermissionCheck.BLUETOOTH) {
+            if (phone != null) {
+                if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)
+                    runCatching { phone?.refreshDevices() }.onFailure { toast(getString(R.string.audio_failed)) }
+                audioDevices()
+            }
+            return
+        }
         if (code == PermissionCheck.INITIAL || code == PermissionCheck.REVIEW) {
             if (code == PermissionCheck.REVIEW) permissionCheck.show()
             if (android.os.Build.VERSION.SDK_INT >= 37 && Manifest.permission.ACCESS_LOCAL_NETWORK in names &&
@@ -987,7 +1200,10 @@ class MainActivity : Activity() {
                 toast(getString(R.string.notifications_off))
             dial(request.number,request.title)
         }
-        else toast(getString(R.string.mic_required))
+        else {
+            if (pendingTheme) recreate()
+            toast(getString(R.string.mic_required))
+        }
     }
 
     override fun onDestroy() {

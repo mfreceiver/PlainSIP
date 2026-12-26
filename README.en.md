@@ -16,6 +16,13 @@ A small SIP phone for a single PBX account on a trusted network. It registers in
 
 On first launch, PlainSIP requests microphone and notification access, plus local network permission on Android 17+. Review access under Settings → Permission check. Only tapping Check for updates contacts GitHub for updates. Both the installed and latest stable versions are shown. ARM64 users can download updates. The app checks SHA-256, package, version and signer before asking to open the system installer.
 
+## Development version 0.8.0-dev
+
+- Tap the phone icon in history to call back the original dialed number. On an empty dial pad, tap Call once to recall the latest number and again to dial.
+- Use the headset button to choose a call audio device. Speaker remains a separate toggle. Bluetooth access is optional. Tap a failed registration badge for troubleshooting. See Permission check for access details.
+- The app follows system dark mode and splits the dial pad in landscape. Pick a built-in widget icon or an image via the system picker.
+- Tap a recording to pause, seek, skip 10 seconds in either direction or choose 0.75× to 2× playback. Leaving History or backgrounding the app stops playback.
+
 ## Local builds
 
 Use JDK 25, Android SDK 37.2 and Build Tools 37.0.0. The wrapper uses Gradle 9.9.4, AGP 9.5.3 and Kotlin 2.5.0. Native Android Views and Linphone Minimal 5.5.52, G.711 PCMU / PCMA.

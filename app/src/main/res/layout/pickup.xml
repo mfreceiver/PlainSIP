@@ -1,4 +1,4 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/pickup" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:background="@drawable/tile">
-    <ImageView android:importantForAccessibility="no" android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/phone"/>
-    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/contact_name" android:maxLines="1" android:ellipsize="end" android:text="@string/shortcut" android:textColor="#FFFFFF" android:textSize="13sp"/>
+    <ImageView android:id="@+id/shortcut_icon" android:importantForAccessibility="no" android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/ic_call"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/contact_name" android:maxLines="1" android:ellipsize="end" android:text="@string/shortcut" android:layout_marginTop="2dp" android:paddingHorizontal="3dp" android:textStyle="bold" android:textColor="#FFFFFF" android:textSize="13sp"/>
 </LinearLayout>

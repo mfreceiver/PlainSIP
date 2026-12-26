@@ -1,10 +1,10 @@
 package cn.vectory.plainsip
 
+import androidx.core.net.toUri
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.core.content.FileProvider
@@ -115,7 +115,7 @@ internal class Updates(private val activity: Activity, private val available: ()
                     if (!pm.canRequestPackageInstalls()) {
                         toast(R.string.allow_install)
                         activity.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            Uri.parse("package:${activity.packageName}")))
+                            "package:${activity.packageName}".toUri()))
                     } else {
                         val uri = FileProvider.getUriForFile(activity,activity.packageName+".updates",file)
                         activity.startActivity(Intent(Intent.ACTION_VIEW)

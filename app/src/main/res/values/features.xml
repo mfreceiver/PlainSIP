@@ -1,0 +1,36 @@
+<resources>
+    <string name="rate">%1$s×</string>
+    <string name="redial">Recall last number</string>
+    <string name="call_back">Call back %1$s</string>
+    <string name="audio_route">Call audio device</string>
+    <string name="earpiece_name">Earpiece</string>
+    <string name="bluetooth">Bluetooth headset</string>
+    <string name="wired">Wired headset</string>
+    <string name="enable_bluetooth">Allow Bluetooth audio</string>
+    <string name="route_gone">Device disconnected. Choose again.</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="skip">Forward 10 seconds</string>
+    <string name="rewind">Back 10 seconds</string>
+    <string name="speed">Playback speed %1$s</string>
+    <string name="seek">Recording position</string>
+    <string name="choose_icon">Choose widget icon</string>
+    <string name="icon_image">Choose image from device</string>
+    <string name="icon_bad">Cannot load image. Choose another image.</string>
+    <string name="icon_office">Office</string>
+    <string name="icon_home">Home</string>
+    <string name="icon_team">Team</string>
+    <string name="icon_person">Person</string>
+    <string name="permission_reason">Why these permissions?</string>
+    <string name="permission_details">The microphone carries your voice. Call notifications let you return or hang up. Android 17+ requires local network access for a local PBX. The system may call it Nearby devices. Bluetooth audio needs access to connected devices.\n\nOverlays and installing updates are optional. You can change access in app settings.</string>
+    <string name="diagnose">Registration details</string>
+    <string name="retry">Retry</string>
+    <string name="network_help">Connect to the PBX network and check the server address and UDP port.</string>
+    <string name="lan_help">Local network access is off. For a local PBX, grant access in Permission check.</string>
+    <string name="offline_help">No network available. Check Wi-Fi or mobile data.</string>
+    <string name="unknown_account">Account not found. Check the account and domain.</string>
+    <string name="busy_server">Server unavailable. Try later or contact the administrator.</string>
+    <string name="expiry_short">The server requires a longer registration interval. Contact the administrator.</string>
+    <string name="sip_error">SIP %1$d · %2$s</string>
+    <string name="other_error">Give this status code to the PBX administrator.</string>
+</resources>

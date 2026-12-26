@@ -1,5 +1,6 @@
 package cn.vectory.plainsip
 
+import androidx.core.content.edit
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -58,9 +59,11 @@ class Store(private val context: Context) {
             cipher.init(Cipher.ENCRYPT_MODE,key())
             Base64.encodeToString(cipher.iv + cipher.doFinal(s.password.encodeToByteArray()),Base64.NO_WRAP)
         }
-        prefs.edit().putString("host",s.host).putString("port",s.port).putString("user",s.user)
-            .putString("nickname",s.nickname).putString("secret",secret)
-            .putString("cityPrefix",s.cityPrefix).putString("local",s.local).putString("externalLine",s.externalLine).apply()
+        prefs.edit {
+            putString("host",s.host).putString("port",s.port).putString("user",s.user)
+            putString("nickname",s.nickname).putString("secret",secret)
+            putString("cityPrefix",s.cityPrefix).putString("local",s.local).putString("externalLine",s.externalLine)
+        }
         unreadable = false
     }
 
@@ -88,7 +91,7 @@ class Store(private val context: Context) {
         return contacts
     }
 
-    fun bind(widget: Int, id: String?) = prefs.edit().putString("widget_$widget",id).apply()
+    fun bind(widget: Int, id: String?) = prefs.edit { putString("widget_$widget",id) }
     fun selected(widget: Int): Contact? {
         val rows = contacts()
         return rows.find { it.id == prefs.getString("widget_$widget",null) }
@@ -99,7 +102,7 @@ class Store(private val context: Context) {
         val data = JSONArray()
         rows.forEach { data.put(JSONArray().put(it.name).put(it.category.name).put(it.number)
             .put(it.category == Category.DIRECT).put(it.pinned).put(it.id)) }
-        prefs.edit().putString("contacts",data.toString()).remove("pickup").apply()
+        prefs.edit { putString("contacts",data.toString()).remove("pickup") }
         PickupWidget.refresh(context)
     }
 }

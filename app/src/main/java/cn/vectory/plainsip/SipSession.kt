@@ -14,7 +14,27 @@ class SipSession(private val context: Context, val changed: (Registration,String
     private var engine: Core? = null
     private var current: Settings? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val timeout = Runnable { update(Registration.TIMEOUT) }
+    private val timeout = Runnable { update(Registration.TIMEOUT,networkHelp()) }
+
+    private fun networkHelp(): String {
+        val needsAccess = android.os.Build.VERSION.SDK_INT >= 37 &&
+            context.checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        return context.getString(if (needsAccess) R.string.lan_help else R.string.network_help)
+    }
+
+    private fun failure(code: Int): String {
+        if (code == 0) return networkHelp()
+        if (code in listOf(401,403,407)) return context.getString(R.string.check_auth,code)
+        val hint = when (code) {
+            404 -> context.getString(R.string.unknown_account)
+            408,504 -> networkHelp()
+            423 -> context.getString(R.string.expiry_short)
+            in 500..599 -> context.getString(R.string.busy_server)
+            else -> context.getString(R.string.other_error)
+        }
+        return context.getString(R.string.sip_error,code,hint)
+    }
 
     private fun update(state: Registration, detail: String = "") {
         handler.removeCallbacks(timeout)
@@ -72,20 +92,13 @@ class SipSession(private val context: Context, val changed: (Registration,String
         when (state) {
             RegistrationState.Ok -> update(Registration.READY)
             RegistrationState.Progress, RegistrationState.Refreshing -> update(Registration.WAITING)
-            RegistrationState.Failed -> {
-                val code = account.errorInfo.protocolCode
-                update(Registration.FAILED,when (code) {
-                    401,403,407 -> context.getString(R.string.check_auth,code)
-                    0,408,503 -> context.getString(R.string.check_network)
-                    else -> "SIP $code"
-                })
-            }
+            RegistrationState.Failed -> update(Registration.FAILED,failure(account.errorInfo.protocolCode))
             else -> update(Registration.IDLE)
         }
     }
 
     override fun onNetworkReachable(core: Core, reachable: Boolean) {
-        if (core == engine && !reachable) update(Registration.OFFLINE)
+        if (core == engine && !reachable) update(Registration.OFFLINE,context.getString(R.string.offline_help))
     }
 
     override fun onCallStateChanged(core: Core, call: Call, state: Call.State, message: String) {

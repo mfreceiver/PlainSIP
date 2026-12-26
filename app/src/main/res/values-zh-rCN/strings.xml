@@ -100,7 +100,6 @@
     <string name="unmute">取消静音</string>
     <string name="hangup">挂断</string>
     <string name="speaker">免提</string>
-    <string name="earpiece">切回听筒</string>
     <string name="audio_failed">无法切换音频设备</string>
     <string name="aac_failed">AAC 转码失败，已保留原录音，下次打开时重试</string>
     <string name="record_stopped">录音已停止</string>
@@ -135,7 +134,6 @@
     <string name="offline">网络不可用</string>
     <string name="check_server">请检查服务器地址和端口</string>
     <string name="check_auth">请检查账号和密码（%1$d）</string>
-    <string name="check_network">请检查网络、地址和端口</string>
     <string name="call_timeout">呼叫超时</string>
     <string name="dial_failed">无法发起呼叫，请检查 SIP 设置和网络</string>
     <string name="ringing">振铃中</string>

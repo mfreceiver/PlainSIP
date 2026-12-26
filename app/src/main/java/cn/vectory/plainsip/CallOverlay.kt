@@ -1,5 +1,6 @@
 package cn.vectory.plainsip
 
+import androidx.core.content.edit
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -14,7 +15,7 @@ class CallOverlay(private val context: Context) {
     private val prefs = context.getSharedPreferences("phone",Context.MODE_PRIVATE)
     var enabled: Boolean
         get() = prefs.getBoolean("overlay",false)
-        set(value) { prefs.edit().putBoolean("overlay",value).apply() }
+        set(value) { prefs.edit { putBoolean("overlay",value) } }
     val allowed get() = AndroidSettings.canDrawOverlays(context)
     private val windows = context.getSystemService(WindowManager::class.java)
     private var bubble: LinearLayout? = null
@@ -43,7 +44,34 @@ class CallOverlay(private val context: Context) {
             x = dp(16)
             y = dp(88)
         }
-        val view = LinearLayout(context).apply {
+        val view = object : LinearLayout(context) {
+            val slop = ViewConfiguration.get(context).scaledTouchSlop
+            var originX = 0; var originY = 0; var startX = 0f; var startY = 0f
+            var dragging = false
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        originX = p.x; originY = p.y
+                        startX = event.rawX; startY = event.rawY
+                        dragging = false
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = (event.rawX-startX).toInt()
+                        val dy = (event.rawY-startY).toInt()
+                        if (kotlin.math.abs(dx)+kotlin.math.abs(dy) > slop) dragging = true
+                        if (dragging) {
+                            val screen = context.resources.displayMetrics
+                            p.x = (originX+dx).coerceIn(0,(screen.widthPixels-width).coerceAtLeast(0))
+                            p.y = (originY+dy).coerceIn(0,(screen.heightPixels-height-dp(48)).coerceAtLeast(0))
+                            runCatching { windows.updateViewLayout(this,p) }.onFailure { hide() }
+                        }
+                    }
+                    MotionEvent.ACTION_UP -> if (!dragging) performClick()
+                }
+                return true
+            }
+            override fun performClick() = super.performClick()
+        }.apply {
             gravity = Gravity.CENTER
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(15),0,dp(16),0)
@@ -65,31 +93,6 @@ class CallOverlay(private val context: Context) {
                 context.startActivity(Intent(context,MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             }
-        }
-        val slop = ViewConfiguration.get(context).scaledTouchSlop
-        var x = 0; var y = 0; var startX = 0f; var startY = 0f
-        var dragging = false
-        view.setOnTouchListener { v,event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    x = p.x; y = p.y
-                    startX = event.rawX; startY = event.rawY
-                    dragging = false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = (event.rawX-startX).toInt()
-                    val dy = (event.rawY-startY).toInt()
-                    if (kotlin.math.abs(dx)+kotlin.math.abs(dy) > slop) dragging = true
-                    if (dragging) {
-                        val screen = context.resources.displayMetrics
-                        p.x = (x+dx).coerceIn(0,(screen.widthPixels-v.width).coerceAtLeast(0))
-                        p.y = (y+dy).coerceIn(0,(screen.heightPixels-v.height-dp(48)).coerceAtLeast(0))
-                        runCatching { windows.updateViewLayout(v,p) }.onFailure { hide() }
-                    }
-                }
-                MotionEvent.ACTION_UP -> if (!dragging) v.performClick()
-            }
-            true
         }
         bubble = view
         runCatching { windows.addView(view,p); update(status,since) }.onFailure { hide() }

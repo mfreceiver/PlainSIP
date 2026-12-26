@@ -9,10 +9,25 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.RemoteViews
+import android.widget.*
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import androidx.core.content.edit
+import java.io.File
 
 const val QUICK_CALL = "cn.vectory.plainsip.QUICK_CALL"
 private const val WIDGET_ID = AppWidgetManager.EXTRA_APPWIDGET_ID
+
+private val widgetIcons = listOf(
+    R.drawable.ic_call to R.string.call,
+    R.drawable.ic_person to R.string.icon_person,
+    R.drawable.ic_home to R.string.icon_home,
+    R.drawable.ic_office to R.string.icon_office,
+    R.drawable.ic_team to R.string.icon_team
+)
+private fun Context.iconFile(id: Int) = File(noBackupFilesDir,"widget-$id.png")
+private fun Context.widgetPrefs() = getSharedPreferences("widgets",Context.MODE_PRIVATE)
 
 class PickupWidget : AppWidgetProvider() {
     companion object {
@@ -35,22 +50,45 @@ class PickupWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val view = RemoteViews(context.packageName,R.layout.pickup)
             view.setTextViewText(R.id.contact_name,contact?.name ?: context.getString(R.string.choose))
+            val icon = context.widgetPrefs().getInt(id.toString(),0)
+            val file = context.iconFile(id)
+            val image = if (contact != null && icon == -1 && file.isFile) BitmapFactory.decodeFile(file.path) else null
+            if (image != null) view.setImageViewBitmap(R.id.shortcut_icon,image)
+            else view.setImageViewResource(R.id.shortcut_icon,
+                if (contact == null) R.drawable.ic_plus else widgetIcons.getOrNull(icon)?.first ?: R.drawable.ic_call)
             view.setOnClickPendingIntent(R.id.pickup,click)
             manager.updateAppWidget(id,view)
         }
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {
-        ids.forEach { Store(context).bind(it,null) }
+        ids.forEach {
+            Store(context).bind(it,null)
+            context.widgetPrefs().edit { remove(it.toString()) }
+            context.iconFile(it).delete()
+        }
     }
 }
 
 class WidgetSetup : Activity() {
+    private val id by lazy { intent.getIntExtra(WIDGET_ID,-1) }
+    private var selected: String? = null
+    private var picking = false
+
+    override fun onSaveInstanceState(out: Bundle) {
+        out.putString("contact",selected)
+        out.putBoolean("picking",picking)
+        super.onSaveInstanceState(out)
+    }
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         setResult(RESULT_CANCELED)
-        val id = intent.getIntExtra(WIDGET_ID,-1)
         if (id !in PickupWidget.ids(this)) { finish(); return }
+        selected = state?.getString("contact")
+        picking = state?.getBoolean("picking") == true
+        if (picking) return
+        if (selected != null) { chooseIcon(); return }
         val store = Store(this)
         val rows = store.contacts().sortedBy { it.name }
         val settings = store.read()
@@ -63,12 +101,78 @@ class WidgetSetup : Activity() {
                 finish()
             }
         else dialog.setItems(rows.map { "${it.name} · ${it.dial(settings)}" }.toTypedArray()) { _,index ->
-            store.bind(id,rows[index].id)
-            PickupWidget.refresh(this)
-            setResult(RESULT_OK,Intent().putExtra(WIDGET_ID,id))
-            finish()
+            selected = rows[index].id
+            chooseIcon()
         }
         dialog.show()
+    }
+
+    private fun chooseIcon() {
+        val icons = LinearLayout(this).apply {
+            gravity = android.view.Gravity.CENTER
+            setPadding(0,24,0,24)
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.choose_icon)
+            .setView(icons).setNegativeButton(android.R.string.cancel) { _,_ -> finish() }
+            .setOnCancelListener { finish() }
+            .setPositiveButton(R.string.icon_image) { _,_ ->
+                picking = true
+                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+                runCatching { startActivityForResult(pick,1) }.onFailure { imageError() }
+            }.show()
+        widgetIcons.forEachIndexed { index,(image,label) ->
+            val button = ImageButton(this).apply {
+                setImageResource(image)
+                setColorFilter(getColor(R.color.accent))
+                contentDescription = getString(label)
+                tooltipText = contentDescription
+                setOnClickListener { dialog.dismiss(); complete(index) }
+            }
+            icons.addView(button,LinearLayout.LayoutParams(0,(52*resources.displayMetrics.density).toInt(),1f))
+        }
+    }
+
+    private fun imageError() {
+        picking = false
+        Toast.makeText(this,R.string.icon_bad,Toast.LENGTH_SHORT).show()
+        chooseIcon()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        picking = false
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) { chooseIcon(); return }
+        if (uri.scheme != "content") { imageError(); return }
+        kotlin.concurrent.thread {
+            val temp = runCatching {
+                val image = ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver,uri)) { decoder,info,_ ->
+                    val size = info.size
+                    val scale = minOf(1.0,128.0 / maxOf(size.width,size.height))
+                    decoder.setTargetSize(maxOf(1,(size.width*scale).toInt()),maxOf(1,(size.height*scale).toInt()))
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                }
+                val file = File.createTempFile("icon-", ".png",cacheDir)
+                check(file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG,100,it) })
+                file
+            }.getOrNull()
+            runOnUiThread {
+                if (isDestroyed || isFinishing) { temp?.delete(); return@runOnUiThread }
+                if (temp == null) imageError() else complete(-1,temp)
+            }
+        }
+    }
+
+    private fun complete(index: Int, temp: File? = null) {
+        if (id !in PickupWidget.ids(this)) { temp?.delete(); finish(); return }
+        val file = iconFile(id)
+        if (temp == null) file.delete()
+        else if (!temp.renameTo(file)) { temp.delete(); imageError(); return }
+        widgetPrefs().edit { putInt(id.toString(),index) }
+        Store(this).bind(id,selected)
+        PickupWidget.refresh(this)
+        setResult(RESULT_OK,Intent().putExtra(WIDGET_ID,id))
+        finish()
     }
 }
 

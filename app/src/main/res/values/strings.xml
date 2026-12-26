@@ -100,7 +100,6 @@
     <string name="unmute">Unmute</string>
     <string name="hangup">Hang up</string>
     <string name="speaker">Speaker</string>
-    <string name="earpiece">Switch to earpiece</string>
     <string name="audio_failed">Cannot switch audio device</string>
     <string name="aac_failed">AAC conversion failed. Original saved for retry on next launch.</string>
     <string name="record_stopped">Recording stopped</string>
@@ -135,7 +134,6 @@
     <string name="offline">No network</string>
     <string name="check_server">Check server address and port</string>
     <string name="check_auth">Check account and password (%1$d)</string>
-    <string name="check_network">Check network, address and port</string>
     <string name="call_timeout">Call timed out</string>
     <string name="dial_failed">Cannot call. Check SIP settings and network.</string>
     <string name="ringing">Ringing</string>

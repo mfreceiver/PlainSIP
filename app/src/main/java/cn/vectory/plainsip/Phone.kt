@@ -6,6 +6,7 @@ import org.linphone.core.*
 
 /** One outbound call on the foreground SIP account. */
 class Phone(private val context: android.content.Context, private val session: SipSession, private val recording: java.io.File?,
+            private val routeChanged: () -> Unit,
             private val status: (String, Boolean) -> Unit,
             private val finished: (String, Boolean) -> Unit) : CoreListenerStub() {
     private var engine: Core? = null
@@ -57,11 +58,64 @@ class Phone(private val context: android.content.Context, private val session: S
         }
     }
 
+    override fun onAudioDeviceChanged(core: Core, audioDevice: AudioDevice) {
+        if (!closing && core == engine) routeChanged()
+    }
+
     fun mute(on: Boolean) { call?.microphoneMuted = on }
-    fun speaker(on: Boolean): Boolean {
-        val kind = if (on) AudioDevice.Type.Speaker else AudioDevice.Type.Earpiece
-        val device = engine?.audioDevices?.firstOrNull { it.type == kind } ?: return false
-        call?.outputAudioDevice = device
+    data class Output(val id: String, val label: String, val selected: Boolean)
+
+    private fun outputs(): List<AudioDevice> {
+        val current = call?.outputAudioDevice?.id
+        // Linphone can expose the same built-in output through multiple audio drivers.
+        return engine?.extendedAudioDevices.orEmpty()
+            .filter { it.hasCapability(AudioDevice.Capabilities.CapabilityPlay) }
+            .sortedByDescending { it.id == current }
+            .distinctBy {
+                when (it.type) {
+                    AudioDevice.Type.Speaker, AudioDevice.Type.Earpiece -> it.type.name
+                    else -> it.id
+                }
+            }
+    }
+
+    fun audioOutputs(): List<Output> {
+        val selected = call?.outputAudioDevice?.id
+        return outputs().map { device ->
+            val label = when (device.type) {
+                AudioDevice.Type.Speaker -> context.getString(R.string.speaker)
+                AudioDevice.Type.Earpiece -> context.getString(R.string.earpiece_name)
+                AudioDevice.Type.Bluetooth,AudioDevice.Type.BluetoothA2DP,AudioDevice.Type.HearingAid ->
+                    context.getString(R.string.bluetooth) + " · " + device.deviceName
+                AudioDevice.Type.Headset,AudioDevice.Type.Headphones ->
+                    context.getString(R.string.wired) + " · " + device.deviceName
+                else -> device.deviceName.ifBlank { device.id }
+            }
+            Output(device.id,label,device.id == selected)
+        }
+    }
+
+    fun speakerEnabled() = call?.outputAudioDevice?.type == AudioDevice.Type.Speaker
+
+    fun toggleSpeaker(): Boolean {
+        val type = if (speakerEnabled()) AudioDevice.Type.Earpiece else AudioDevice.Type.Speaker
+        val device = outputs().find { it.type == type } ?: return false
+        return selectOutput(device.id)
+    }
+
+    fun refreshDevices() { engine?.reloadSoundDevices() }
+
+    fun selectOutput(id: String): Boolean {
+        val active = call ?: return false
+        val output = outputs().find { it.id == id } ?: return false
+        val input = engine?.extendedAudioDevices.orEmpty().filter {
+            it.hasCapability(AudioDevice.Capabilities.CapabilityRecord)
+        }
+        val mic = input.find { it.id == id } ?: input.find {
+            it.type == output.type && it.deviceName == output.deviceName
+        } ?: input.find { it.type == AudioDevice.Type.Microphone }
+        active.outputAudioDevice = output
+        if (mic != null) active.inputAudioDevice = mic
         return true
     }
 

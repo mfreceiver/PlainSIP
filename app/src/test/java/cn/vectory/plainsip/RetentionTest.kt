@@ -1,4 +1,4 @@
-package io.github.mfreceiver.plainsip
+package cn.vectory.plainsip
 
 import org.junit.Assert.*
 import org.junit.Rule

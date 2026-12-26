@@ -1,4 +1,4 @@
-package io.github.mfreceiver.plainsip
+package cn.vectory.plainsip
 
 import android.media.MediaCodec
 import android.media.MediaCodecInfo

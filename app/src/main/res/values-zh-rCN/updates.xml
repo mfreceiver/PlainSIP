@@ -1,0 +1,12 @@
+<resources>
+    <string name="check_updates">检查更新</string>
+    <string name="manual_only">仅点按时连接 GitHub</string>
+    <string name="checking">正在检查 GitHub…</string>
+    <string name="current_version">暂无更新的稳定版</string>
+    <string name="update_failed">检查、下载或校验失败，未安装更新</string>
+    <string name="download">下载 APK</string>
+    <string name="downloading">正在下载并校验…</string>
+    <string name="verified">校验通过，打开系统安装器？</string>
+    <string name="install">安装</string>
+    <string name="allow_install">请在系统设置中允许 PlainSIP 安装应用，返回后再点安装。</string>
+</resources>

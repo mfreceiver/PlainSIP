@@ -1,4 +1,4 @@
-package io.github.mfreceiver.plainsip
+package cn.vectory.plainsip
 
 import android.app.*
 import android.content.Context
@@ -12,7 +12,7 @@ class CallService : Service() {
     companion object {
         private const val CHANNEL = "ongoing_call"
         private const val ID = 1
-        private const val END = "io.github.mfreceiver.plainsip.END"
+        private const val END = "cn.vectory.plainsip.END"
         private var active: OngoingCall? = null
 
         fun begin(context: Context, id: String, pickup: Boolean, phone: Phone) {

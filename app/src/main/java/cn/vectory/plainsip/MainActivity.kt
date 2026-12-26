@@ -1,4 +1,4 @@
-package io.github.mfreceiver.plainsip
+package cn.vectory.plainsip
 
 import android.Manifest
 import android.app.Activity
@@ -18,6 +18,7 @@ import android.widget.*
 
 class MainActivity : Activity() {
     private val store by lazy { Store(this) }
+    private val updates by lazy { Updates(this) { foreground && phone == null && pending == null } }
     private val contacts by lazy { store.contacts() }
     private var tab = 1
     private var digits = ""
@@ -409,6 +410,7 @@ class MainActivity : Activity() {
             }
         }
         val version = packageManager.getPackageInfo(packageName,0).versionName
+        option(R.drawable.ic_info,getString(R.string.check_updates),getString(R.string.manual_only)) { updates.check() }
         option(R.drawable.ic_info,"关于","PlainSIP  ·  $version") {
             AlertDialog.Builder(this).setTitle("PlainSIP  $version")
                 .setMessage("局域网 SIP 电话\n\n前台注册，支持拨出和手动抢接，不提供后台接听。注册成功只代表 SIP 账号可用。\n\nPlainSIP · AGPL-3.0-only\nLinphone Minimal SDK 5.5.52\nUDP · G.711 PCMU / PCMA")

@@ -1,4 +1,4 @@
-package io.github.mfreceiver.plainsip
+package cn.vectory.plainsip
 
 import android.content.ContentProvider
 import android.content.ContentValues

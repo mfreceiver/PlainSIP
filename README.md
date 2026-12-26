@@ -2,7 +2,7 @@
 
 A small, foreground-only Android SIP dialer for a single PBX account. Supports call pickup from a home screen widget, local contacts, call history and optional recording. The current UI is in Simplified Chinese.
 
-PlainSIP 是一款面向局域网交换机的轻量 Android 电话。打开应用时注册，支持主动外呼和手动抢接，不常驻等待来电。当前为开发版。
+PlainSIP 是一款面向局域网交换机的轻量 Android 电话。打开应用时注册，支持主动外呼和手动抢接，不常驻等待来电。最低支持 Android 15。
 
 ## 快速配置
 
@@ -18,7 +18,7 @@ PlainSIP 是一款面向局域网交换机的轻量 Android 电话。打开应�
 
 ## Build
 
-Use JDK 21 and Android SDK 36. Minimum runtime is Android 9. The Gradle wrapper resolves the Linphone Minimal SDK from the upstream Maven repository.
+Use JDK 25 and Android SDK 37.2. Minimum runtime is Android 15. The Gradle wrapper resolves the Linphone Minimal SDK from the upstream Maven repository.
 
 ```sh
 ./gradlew testDebugUnitTest assembleDebug
@@ -38,3 +38,9 @@ Alternatively set `PLAINSIP_SIGNING_FILE`. The script produces ARM64 and x86-64 
 Build and sign locally. Before publishing a [GitHub Release](https://github.com/mfreceiver/PlainSIP/releases), verify both APKs with `apksigner verify --print-certs`, check the version and tag, and prepare the matching source and notices described in [Third-party software](THIRD_PARTY.md). Upload reviewed artifacts from the local machine.
 
 Original PlainSIP code is licensed under [AGPL-3.0-only](LICENSE). Third-party components retain their own licenses.
+
+## 更新 / Updates
+
+设置中的「检查更新」仅在点按时访问 GitHub，显示最新稳定版说明。确认下载后按架构选择 APK，核对 SHA-256、包名、版本及签名，再由用户打开系统安装器。没有定时检查。新包名 cn.vectory.plainsip 与旧开发版独立，数据不自动迁移。
+
+Tap Check for updates in Settings to contact GitHub. Review the notes and choose whether to download. PlainSIP verifies the checksum, package, version and signer before offering to open the system installer. There are no automatic checks.

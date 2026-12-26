@@ -1,4 +1,4 @@
-package io.github.mfreceiver.plainsip
+package cn.vectory.plainsip
 
 data class Settings(val host: String, val port: String, val user: String,
                     val pickup: String, val local: String, val externalLine: String,

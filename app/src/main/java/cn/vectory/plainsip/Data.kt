@@ -1,4 +1,4 @@
-package io.github.mfreceiver.plainsip
+package cn.vectory.plainsip
 
 import android.app.Activity
 import android.app.PendingIntent
@@ -36,13 +36,13 @@ class PickupWidget : AppWidgetProvider() {
     }
 }
 
-const val PICKUP = "io.github.mfreceiver.plainsip.PICKUP"
+const val PICKUP = "cn.vectory.plainsip.PICKUP"
 data class Contact(val name: String, val externalLine: Boolean, val number: String)
 
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("phone", Context.MODE_PRIVATE)
     private fun key(): SecretKey {
-        val alias = "io.github.mfreceiver.plainsip.sip"
+        val alias = "cn.vectory.plainsip.sip"
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         return ks.getKey(alias, null) as? SecretKey ?: KeyGenerator.getInstance("AES","AndroidKeyStore").run {
             init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)

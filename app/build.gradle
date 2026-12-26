@@ -1,8 +1,8 @@
-buildscript { dependencies { classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21" } }
-plugins { id 'com.android.application' version '9.4.1' }
+buildscript { dependencies { classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0" } }
+plugins { id 'com.android.application' version '9.5.3' }
 android {
-    namespace = 'io.github.mfreceiver.plainsip'
-    compileSdk = 36
+    namespace = 'cn.vectory.plainsip'
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     def signingPath = providers.gradleProperty("releaseSigningFile")
         .orElse(providers.environmentVariable("PLAINSIP_SIGNING_FILE")).orNull
     if (signingPath) {
@@ -28,10 +28,10 @@ android {
     packaging { jniLibs { useLegacyPackaging = true }; dex { useLegacyPackaging = true } }
     splits { abi { enable = true; reset(); include "arm64-v8a", "x86_64"; universalApk = false } }
     defaultConfig {
-        minSdk = 28
+        minSdk = 35
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.6.0-dev"
+        versionCode = 8
+        versionName = "0.6.0"
     }
 }
 dependencies {

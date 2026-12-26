@@ -531,17 +531,35 @@ class MainActivity : Activity() {
     }
 
     private fun detail(c: Contact) {
-        val category = getString(c.category.label)
-        AlertDialog.Builder(this).setTitle(c.name)
-            .setMessage(getString(R.string.contact_preview,category,c.number,c.dial(store.read())))
-            .setPositiveButton(getString(R.string.close),null).setNeutralButton(getString(R.string.edit)) { _,_ -> edit(c) }
-            .setNegativeButton(getString(R.string.delete)) { _,_ ->
-                AlertDialog.Builder(this).setMessage(listOf(getString(R.string.confirm_contact,c.name),
-                    if (store.hasWidget(c.id)) getString(R.string.widget_delete_warning) else "").filter { it.isNotBlank() }.joinToString("\n\n"))
-                    .setNegativeButton(getString(R.string.cancel),null).setPositiveButton(getString(R.string.delete)) { _,_ ->
-                        contacts.remove(c); saveDirectory()
-                    }.show().getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(danger)
-            }.show().also { LiquidGlass.styleDialog(it) }
+        val content = column().apply {
+            setPadding(dp(22),dp(12),dp(22),dp(24))
+            put(text("${getString(c.category.label)} · ${c.number}",16,gray).apply {
+                gravity = Gravity.CENTER
+            })
+        }
+        val actions = row().apply {
+            gravity = Gravity.CENTER
+            setPadding(0,dp(20),0,0)
+        }
+        lateinit var dialog: AlertDialog
+        val editButton = icon(R.drawable.ic_edit,getString(R.string.edit)) {
+            dialog.dismiss()
+            edit(c)
+        }.apply { background = LiquidGlass.ripple(this@MainActivity, GlassRole.CARD, 28f) }
+        val callButton = icon(R.drawable.ic_call,getString(R.string.call_name,c.name),onAccent) {
+            dialog.dismiss()
+            dial(c.dial(store.read()),c.name)
+        }.apply {
+            background = RippleDrawable(ColorStateList.valueOf(0x66ffffff),shape(green,28),shape(Color.WHITE,28))
+            elevation = dp(2).toFloat()
+        }
+        actions.addView(editButton,LinearLayout.LayoutParams(dp(56),dp(56)))
+        actions.addView(View(this),LinearLayout.LayoutParams(dp(28),dp(56)))
+        actions.addView(callButton,LinearLayout.LayoutParams(dp(56),dp(56)))
+        content.put(actions)
+        dialog = AlertDialog.Builder(this).setTitle(c.name).setView(content).show()
+        dialog.setCanceledOnTouchOutside(true)
+        LiquidGlass.styleDialog(dialog)
     }
     private fun saveDirectory() { store.saveContacts(contacts); show(tab) }
     private fun LinearLayout.field(label: String, value: String, type: Int = InputType.TYPE_CLASS_TEXT): EditText {
@@ -614,9 +632,24 @@ class MainActivity : Activity() {
             isChecked = c?.pinned == true
         }
         form.put(pin,52)
-        val dialog = AlertDialog.Builder(this).setTitle(if (c == null) getString(R.string.add_contact) else getString(R.string.edit_contact))
+        val builder = AlertDialog.Builder(this).setTitle(if (c == null) getString(R.string.add_contact) else getString(R.string.edit_contact))
             .setView(ScrollView(this).apply { addView(form) })
-            .setNegativeButton(getString(R.string.cancel),null).setPositiveButton(getString(R.string.save),null).show().also { LiquidGlass.styleDialog(it) }
+            .setNegativeButton(getString(R.string.cancel),null).setPositiveButton(getString(R.string.save),null)
+        if (c != null) builder.setNeutralButton(getString(R.string.delete),null)
+        val dialog = builder.show().also { LiquidGlass.styleDialog(it) }
+        if (c != null) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).apply {
+            setTextColor(danger)
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity).setMessage(listOf(getString(R.string.confirm_contact,c.name),
+                    if (store.hasWidget(c.id)) getString(R.string.widget_delete_warning) else "").filter { it.isNotBlank() }.joinToString("\n\n"))
+                    .setNegativeButton(getString(R.string.cancel),null).setPositiveButton(getString(R.string.delete)) { _,_ ->
+                        contacts.remove(c); dialog.dismiss(); saveDirectory()
+                    }.show().also {
+                        LiquidGlass.styleDialog(it)
+                        it.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(danger)
+                    }
+            }
+        }
         editor = dialog
         dialog.setOnDismissListener { if (editor === dialog) editor = null }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -648,15 +681,6 @@ class MainActivity : Activity() {
     }
     private fun settings() {
         page.put(text(getString(R.string.settings),26,ink,true),56)
-        page.put(Switch(this).apply {
-            text = getString(R.string.reduce_transparency)
-            contentDescription = getString(R.string.reduce_transparency_help)
-            setTextColor(ink)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = LiquidGlass.background(this@MainActivity, GlassRole.CARD, 22f)
-            isChecked = LiquidGlass.reduced(this@MainActivity)
-            setOnCheckedChangeListener { _, checked -> LiquidGlass.setReduced(this@MainActivity, checked); recreate() }
-        }, 56)
         option(R.drawable.ic_server,getString(R.string.sip_server)) { configure(true) }
         option(R.drawable.ic_dialpad,getString(R.string.rules)) { configure(false) }
         option(R.drawable.ic_record,getString(R.string.auto_record)) { recordingOptions() }
@@ -716,7 +740,6 @@ class MainActivity : Activity() {
     private fun configure(server: Boolean) {
         val s = store.read()
         val form = column().apply { setPadding(dp(22),dp(8),dp(22),dp(12)) }
-        var persistentTouched = false
         val read: () -> Settings
         var validate: (Settings) -> Int? = { it.error(server) }
         val result = text("",14,gray)
@@ -731,17 +754,11 @@ class MainActivity : Activity() {
             password.isSaveEnabled = false
             password.transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
             password.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-            val persistentSwitch = Switch(this).apply {
-                text = getString(R.string.persistent_mode)
-                isChecked = s.persistent
-            }
-            form.put(persistentSwitch)
-            form.put(text(getString(R.string.persistent_help),13,gray))
             read = {
                 val primary = Endpoint.parse(host.value())
                 s.copy(nickname=nickname.value(),host=primary.host,port=primary.port,
                     backup=backup.value().takeIf { it.isNotEmpty() }?.let(Endpoint::parse),
-                    user=user.value(),password=password.text.toString(),persistent=persistentSwitch.isChecked)
+                    user=user.value(),password=password.text.toString())
             }
             validate = { draft ->
                 val primaryError = draft.primary.error()
@@ -783,10 +800,6 @@ class MainActivity : Activity() {
                     override fun onTextChanged(t: CharSequence?,start: Int,before: Int,count: Int) {}
                     override fun afterTextChanged(t: android.text.Editable?) { changed(field) }
                 })
-            }
-            persistentSwitch.setOnCheckedChangeListener { _,_ ->
-                persistentTouched = true
-                changed(null)
             }
             form.put(View(this),8)
             form.put(result)
@@ -868,10 +881,8 @@ class MainActivity : Activity() {
                     .onSuccess { d.dismiss() }
                     .onFailure { toast(getString(R.string.save_failed)) }
             } else {
-                val savedNow = store.read()
-                val toSave = if (persistentTouched) next else next.copy(persistent=savedNow.persistent)
+                val toSave = next.copy(persistent=store.read().persistent)
                 runCatching { store.save(toSave) }.onSuccess {
-                    if (persistentTouched) syncRegistration(toSave,true)
                     d.dismiss()
                 }.onFailure { toast(getString(R.string.save_failed)) }
             }

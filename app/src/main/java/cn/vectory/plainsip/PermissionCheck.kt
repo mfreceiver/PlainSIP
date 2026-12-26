@@ -8,9 +8,13 @@ import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -67,18 +71,11 @@ internal class PermissionCheck(private val activity: Activity) {
         fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(4), 0, dp(4))
+            setPadding(dp(18), dp(18), dp(18), dp(18))
         }
-        fun item(label: Int) = TextView(activity).apply {
-            setText(label)
-            setTextColor(getColor(R.color.primary))
-            textSize = 16f
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(50)
-            setPadding(dp(22),dp(6),dp(22),dp(6))
-            compoundDrawablePadding = dp(12)
-            background = LiquidGlass.ripple(activity, GlassRole.CARD, 12f)
-            isFocusable = true
+        fun badge(color: Int, radius: Float) = GradientDrawable().apply {
+            setColor((getColor(color) and 0x00ffffff) or 0x26000000)
+            cornerRadius = dp(radius.toInt()).toFloat()
         }
         val dialog = AlertDialog.Builder(this).setTitle(R.string.permission_check)
             .setView(ScrollView(this).apply { addView(list) })
@@ -86,21 +83,43 @@ internal class PermissionCheck(private val activity: Activity) {
             .setNegativeButton(R.string.app_settings) { _,_ -> open(app) }
         val shownDialog = dialog.create()
         allRows.forEach { (name,state) ->
-            val optional = name == R.string.bluetooth || name == R.string.overlay || name == R.string.install_access
             val label = getString(name)
-            val (image,color) = when (state) {
+            val (image, color) = when (state) {
                 R.string.granted -> R.drawable.ic_permission_allowed to R.color.accent
-                R.string.denied -> if (optional) R.drawable.ic_permission_not_needed to R.color.secondary
-                    else R.drawable.ic_permission_denied to R.color.danger
+                R.string.denied -> R.drawable.ic_permission_denied to R.color.danger
                 else -> R.drawable.ic_permission_not_needed to R.color.secondary
             }
-            val row = item(name).apply {
-                text = label
-                val statusIcon = getDrawable(image)!!.mutate().apply { setTint(getColor(color)) }
-                setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,statusIcon,null)
-                contentDescription = getString(R.string.permission_row,label,getString(state))
+            val leading = when (name) {
+                R.string.microphone -> R.drawable.ic_mic
+                R.string.notifications, R.string.persistent_channel -> R.drawable.ic_notify
+                R.string.network -> R.drawable.ic_server
+                R.string.bluetooth -> R.drawable.ic_bluetooth
+                R.string.overlay -> R.drawable.ic_overlay
+                else -> R.drawable.ic_download
+            }
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(56)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = LiquidGlass.ripple(activity, GlassRole.CARD, 18f)
+                isFocusable = true
+                contentDescription = getString(R.string.permission_row, label, getString(state))
                 tooltipText = getString(state)
             }
+            val iconBadge = FrameLayout(activity).apply { background = badge(R.color.accent, 12f) }
+            iconBadge.addView(ImageView(activity).apply {
+                setImageResource(leading); setColorFilter(getColor(R.color.accent))
+            }, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+            row.addView(iconBadge, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) })
+            row.addView(TextView(activity).apply {
+                text = label; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(getColor(R.color.primary))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            val statusBadge = FrameLayout(activity).apply { background = badge(color, 14f) }
+            statusBadge.addView(ImageView(activity).apply {
+                setImageResource(image); setColorFilter(getColor(color))
+            }, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
+            row.addView(statusBadge, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginStart = dp(8) })
             row.setOnClickListener {
                 shownDialog.dismiss()
                 if (name == R.string.bluetooth && !allowed(BLUETOOTH_CONNECT)) {
@@ -118,9 +137,14 @@ internal class PermissionCheck(private val activity: Activity) {
                     })
                 }
             }
-            list.addView(row)
+            list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         }
-        list.addView(item(R.string.permission_reason).apply {
+        list.addView(TextView(activity).apply {
+            setText(R.string.permission_reason)
+            textSize = 14f
+            gravity = Gravity.CENTER
+            minimumHeight = dp(44)
+            background = LiquidGlass.ripple(activity, GlassRole.CARD, 18f)
             setTextColor(getColor(R.color.accent))
             setOnClickListener {
                 shownDialog.dismiss()

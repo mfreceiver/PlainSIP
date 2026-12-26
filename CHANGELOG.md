@@ -1,3 +1,27 @@
+# v1.1.1
+
+Android 15+ · ARM64 · `cn.vectory.plainsip`
+
+- 重做通话页液态玻璃拨号盘：注册胶囊左侧增加指示灯、移除顶部向下折角并改用矢量图标；采用圆形/胶囊玻璃按键与立体渐变拨出/重拨主按钮；输入数字时整块背景切换为 T9 检索结果列表（横屏至少保留一条结果，修复带数字恢复的滚动锚点暂存）。
+- 精简通讯录弹窗：详情仅显示「拨号类型 · 号码」及编辑/拨号双圆形图标（移除关闭与删除），删除按钮移入编辑弹窗并保留桌面组件失效提醒。
+- 优化连接状态弹窗：仅在失败/重试/耗尽/退避等待时显示失败卡片；重新连接按钮移至状态右侧并移除底部全部按钮；可靠性指标改为 2×2 网格，持久模式开关实时同步通知栏关闭状态。
+- 重做权限检查弹窗为带前置功能图标与右侧圆形状态徽章的圆角玻璃卡片行；移除设置页「降低透明度」开关及 SIP 服务器弹窗中的「持久模式」开关（持久模式统一由连接状态弹窗管理）。
+
+- Redesigned the Calls liquid-glass dialpad: added a leading status dot to the registration pill, removed the top chevron handle, replaced raw emojis with vector icons, introduced pill/circular glass keys with a gradient Call button and glass Redial button, and switched the full background to T9 search results while dialing (preserving at least one visible row in landscape and deferring history anchor restore until visible).
+- Streamlined Contacts dialogs: detail shows only `<category> · <number>` with Edit and Dial circular icons (no Close or Delete); Delete moved into the edit dialog with the existing confirmation and widget warning.
+- Refined Connection Status dialog: hides the failure card unless failing/retrying/exhausted/backing off, moves Reconnect beside the status header and removes all bottom buttons, arranges reliability metrics in a 2×2 grid, and syncs the Persistent Mode switch with notification stops.
+- Redesigned Permission check with rounded glass card rows featuring leading icon badges and trailing circular status badges; removed the Reduce transparency switch from Settings and moved Persistent Mode out of the SIP Server dialog (managed exclusively from Connection Status).
+
+### Source and notices / 对应源码与声明
+
+[PlainSIP source](https://github.com/mfreceiver/PlainSIP/tree/v1.1.1) · [Linphone Minimal SDK 5.5.52](https://gitlab.linphone.org/BC/public/linphone-sdk/-/tree/5.5.52) · [Build instructions and licenses](https://github.com/mfreceiver/PlainSIP/blob/v1.1.1/THIRD_PARTY.md) · [Notices and dependencies](https://github.com/mfreceiver/PlainSIP/tree/v1.1.1/licenses/5.5.52)
+
+获取完整 SDK 源码及子模块 / Fetch SDK sources including submodules
+
+```sh
+git clone --branch 5.5.52 --recurse-submodules https://gitlab.linphone.org/BC/public/linphone-sdk.git
+```
+
 # v1.1.0
 
 Android 15+ · ARM64 · `cn.vectory.plainsip`

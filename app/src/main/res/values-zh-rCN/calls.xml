@@ -1,0 +1,12 @@
+<resources>
+    <string name="calls">通话</string>
+    <string name="dialpad_collapse">收起拨号盘</string>
+    <string name="dialpad_expand">打开拨号盘</string>
+    <string name="no_matches">无匹配联系人</string>
+    <string name="paste_number">粘贴</string>
+    <string name="redial_short">重拨</string>
+    <string name="dialpad_backspace">删除数字</string>
+    <string name="dialpad_clear">清空号码</string>
+    <string name="configure_sip">设置 SIP 账户</string>
+    <string name="recording_present">有录音</string>
+</resources>

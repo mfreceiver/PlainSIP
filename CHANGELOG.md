@@ -1,3 +1,31 @@
+# v1.1.0
+
+Android 15+ · ARM64 · `cn.vectory.plainsip`
+
+- 参考 x-liker 全面改造液态玻璃视觉（纯原生 Android Views，零新增依赖）：引入动态环境光场、弹窗 `FLAG_BLUR_BEHIND` 玻璃效果、悬浮底栏与悬浮拨盘背景实时模糊采样（含防自模糊与节流补帧），并在设置中新增「降低透明度」开关。
+- 精简为 3 个 Tab（通讯录 / 通话 / 设置）与悬浮玻璃胶囊底栏；「通话」页默认以通话记录打底、悬浮拨盘展开覆盖（可收起为 FAB），拨号时输入区与匹配栏向上展开遮蔽。
+- 接入 Android 内置 ICU `Han-Latin/Names` 实现零依赖 T9 号码及中文全拼/简拼模糊匹配（支持代理对字符、直拨 `*`/`#` 抢接码、匹配高亮），点行直接拨出；重拨/恢复/粘贴保留超过 20 位的完整前缀号码。
+- 设置页移除右上角注册状态角标；持久模式通知副标题改为 `<状态> · <用户ID>`（标记 `VISIBILITY_PRIVATE`）；通话页右上角状态按钮点击弹出液态玻璃连接状态窗（主/备地址、连接时长、真实可靠性指标、重连/重试主地址及持久模式开关）。
+- 新增 3 分钟总预算的指数退避自动重试（`2s → 4s → 8s → 16s → 32s → 64s`，超时暂停原生刷新并锁定失败态，认证错误 `401/403/407` 不自动重试，等待呼叫时保留主备切换）。
+- 精简权限检查弹窗（仅显示名称与状态图标）、清理时限改为 `24 / 48 / 72 / 永不`（标题标明小时）、备注框改为无下划线圆角底框，通话记录播放新增可拖拽 `SeekBar` 进度条（支持键盘/无障碍调节）。
+
+- Complete Liquid Glass visual redesign inspired by x-liker using pure native Android Views (no new dependencies): animated ambient glow field, `FLAG_BLUR_BEHIND` modal glass, live API 35 backdrop blur on the floating navigation capsule and dialpad (excluding self-draw with trailing capture), and a Reduce transparency setting.
+- Streamlined to 3 tabs (Contacts / Calls / Settings) with a floating glass capsule navigation bar. Calls displays history underneath a default-expanded floating glass dialpad (collapsible to a FAB), expanding the input and match sheet upward while dialing.
+- Zero-dependency T9 matching over phone numbers and Chinese full pinyin / initials via platform ICU `Han-Latin/Names` (supporting supplementary code points, Direct `*`/`#` codes, and match highlights). Tapping a match row dials directly; redial, restore, and paste preserve full prefixed numbers longer than 20 digits.
+- Removed the Settings registration badge; updated persistent notification subtitle to `<status> · <userId>` (`VISIBILITY_PRIVATE`); tapping the Calls status pill opens a Liquid Glass connection status dialog with active endpoint, uptime, real event-derived reliability metrics, reconnect / retry primary actions, and a live Persistent Mode toggle.
+- Added exponential backoff registration retry (`2s → 4s → 8s → 16s → 32s → 64s`) capped at a 3-minute outage budget (pausing native refreshes on exhaustion and never retrying `401/403/407` auth failures), while preserving primary-to-backup failover for pending outgoing calls.
+- Simplified Permission check rows to name + status icon only, updated retention choices to `24 / 48 / 72 / Never` with hours in the header, switched the note editor to a borderless rounded box, and added a scrubbable playback `SeekBar` (supporting touch, keyboard, and accessibility seeking).
+
+### Source and notices / 对应源码与声明
+
+[PlainSIP source](https://github.com/mfreceiver/PlainSIP/tree/v1.1.0) · [Linphone Minimal SDK 5.5.52](https://gitlab.linphone.org/BC/public/linphone-sdk/-/tree/5.5.52) · [Build instructions and licenses](https://github.com/mfreceiver/PlainSIP/blob/v1.1.0/THIRD_PARTY.md) · [Notices and dependencies](https://github.com/mfreceiver/PlainSIP/tree/v1.1.0/licenses/5.5.52)
+
+获取完整 SDK 源码及子模块 / Fetch SDK sources including submodules
+
+```sh
+git clone --branch 5.5.52 --recurse-submodules https://gitlab.linphone.org/BC/public/linphone-sdk.git
+```
+
 # v1.0.0
 
 Android 15+ · ARM64 · `cn.vectory.plainsip`

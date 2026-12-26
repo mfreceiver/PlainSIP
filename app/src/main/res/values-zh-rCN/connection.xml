@@ -1,0 +1,17 @@
+<resources>
+    <string name="connection_title">连接状态</string>
+    <string name="connection_endpoint">地址：%1$s · %2$s</string>
+    <string name="connection_primary">主地址</string>
+    <string name="connection_backup">备选地址</string>
+    <string name="connection_since">连接时间：%1$s · 已连接 %2$s</string>
+    <string name="connection_failure">上次失败：%1$s</string>
+    <string name="connection_failure_code">上次失败：%1$s（代码 %2$d）</string>
+    <string name="connection_retry">第 %1$d 次重试，%2$d 秒后</string>
+    <string name="connection_exhausted">3 分钟内未恢复，已停止自动重试</string>
+    <string name="connection_metrics">最近注册耗时：%1$s\n切换：%2$d · 失败：%3$d · 重连：%4$d</string>
+    <string name="connection_persistent">持久模式</string>
+    <string name="connection_reconnect">重新连接</string>
+    <string name="connection_retry_primary">重试主地址</string>
+    <string name="connection_permissions">权限</string>
+    <string name="connection_close">关闭</string>
+</resources>

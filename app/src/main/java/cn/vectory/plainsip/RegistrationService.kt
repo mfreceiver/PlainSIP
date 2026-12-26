@@ -37,6 +37,7 @@ class RegistrationService : Service() {
 
     private var unsubscribe: (() -> Unit)? = null
     private var nickname = ""
+    private var userId = ""
 
     private fun notification(snapshot: RegistrationSnapshot): Notification {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -48,7 +49,7 @@ class RegistrationService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_call)
             .setContentTitle(nickname.ifBlank { getString(R.string.sip_server) })
-            .setContentText(getString(label))
+            .setContentText(listOf(getString(label), userId).filter { it.isNotBlank() }.joinToString(" · "))
             .setContentIntent(open)
             .setOngoing(true).setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setShowWhen(false)
@@ -65,6 +66,7 @@ class RegistrationService : Service() {
             setSound(null, null)
         })
         nickname = ""
+        userId = ""
         startForeground(ID, notification(SipRuntime.snapshot()))
         if (intent?.action == STOP) {
             Store(this).setPersistent(false)
@@ -86,6 +88,7 @@ class RegistrationService : Service() {
             return START_NOT_STICKY
         }
         nickname = saved.nickname
+        userId = saved.user
         SipRuntime.setServiceActive(this, true)
         if (unsubscribe == null) unsubscribe = SipRuntime.observe(this) { manager.notify(ID, notification(it)) }
         else manager.notify(ID, notification(SipRuntime.snapshot()))

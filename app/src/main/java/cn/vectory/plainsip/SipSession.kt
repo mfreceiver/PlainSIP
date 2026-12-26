@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import org.linphone.core.*
 
 enum class Registration(val label: Int) {
@@ -28,26 +29,156 @@ class SipSession(private val context: Context, val changed: (Registration,String
     private var refreshPosted = false
     private var wasOffline = false
     internal var callActive = false
-    private val timeout = Runnable { failed(0,Registration.TIMEOUT) }
+    internal var testing = false
+    private var measuredServer: Settings? = null
+    private var metrics = RegistrationSnapshot(Registration.IDLE)
+    private var attemptStarted = 0L
+    private var everConnected = false
+    private var generation = 0
+    private var retryTask: Runnable? = null
+    private var retryAfter = 0L
+    private var terminalFailure = false
+    internal fun snapshot(state: Registration, detail: String) = metrics.copy(
+        state = state, detail = detail, testing = testing,
+        activeEndpoint = active?.let {
+            if (it == current?.primary) EndpointRole.PRIMARY else EndpointRole.BACKUP
+        })
+    private fun publish() { changed(state, detail) }
+    private fun cancelRetry(clear: Boolean = false) {
+        generation++
+        retryTask?.let(handler::removeCallbacks)
+        retryTask = null
+        if (clear) terminalFailure = false
+        if (clear) metrics = metrics.copy(retryAttempt = 0, nextRetryAt = null,
+            retryDeadlineAt = null, retryExhausted = false)
+        else metrics = metrics.copy(nextRetryAt = null)
+    }
+    internal fun suspendRetries(silent: Boolean = false) {
+        val pending = retryTask != null || metrics.retryDeadlineAt != null
+        cancelRetry()
+        if (pending) engine?.defaultAccount?.pauseRegister()
+        if (!silent) publish()
+    }
+    private var savedTestMetrics: RegistrationSnapshot? = null
+    private var savedTestTerminal = false
+    private var savedTestState = Registration.IDLE
+    private var savedTestDetail = ""
+    private var savedRetryAfter = 0L
+    internal fun beginTest() {
+        if (testing) return
+        suspendRetries(silent = true)
+        savedTestMetrics = metrics
+        savedTestTerminal = terminalFailure
+        savedTestState = state
+        savedTestDetail = detail
+        savedRetryAfter = retryAfter
+        testing = true
+        retryAfter = 0L
+        metrics = RegistrationSnapshot(Registration.IDLE)
+        terminalFailure = false
+    }
+    internal fun endTest() {
+        if (!testing) return
+        stopCore()
+        testing = false
+        metrics = savedTestMetrics ?: metrics
+        savedTestMetrics = null
+        terminalFailure = savedTestTerminal
+        state = savedTestState
+        detail = savedTestDetail
+        retryAfter = savedRetryAfter
+        savedRetryAfter = 0L
+        metrics = metrics.copy(connectedAt = null, connectedWallTime = null)
+        if (state == Registration.READY || state == Registration.WAITING) state = Registration.IDLE
+        publish()
+    }
+    internal fun resumeRetries() {
+        if (!testing && !callActive && !terminalFailure && metrics.retryDeadlineAt != null && !metrics.retryExhausted && state != Registration.READY)
+            scheduleRetry()
+    }
+    internal fun networkAvailable() {
+        if (testing || callActive || terminalFailure || metrics.retryExhausted) return
+        if (metrics.retryDeadlineAt != null) resumeRetries()
+        else if (state != Registration.READY && (engine?.callsNb ?: 0) == 0)
+            (current ?: measuredServer)?.let { try { start(it, it.primary) } catch (_: Exception) { } }
+    }
+    private fun budgetExpired(): Boolean {
+        val deadline = metrics.retryDeadlineAt ?: return false
+        if (testing || SystemClock.elapsedRealtime() < deadline) return false
+        cancelRetry()
+        metrics = metrics.copy(retryExhausted = true)
+        engine?.defaultAccount?.pauseRegister()
+        if (state == Registration.WAITING) update(Registration.TIMEOUT, networkHelp()) else publish()
+        return true
+    }
+    private fun scheduleRetry() {
+        if (testing || callActive || terminalFailure || metrics.retryExhausted || retryTask != null) return
+        val now = SystemClock.elapsedRealtime()
+        val deadline = metrics.retryDeadlineAt ?: (now + RegistrationRetry.BUDGET_MS)
+        val delay = RegistrationRetry.nextDelayMs(metrics.retryAttempt, deadline - now, retryAfter)
+        cancelRetry()
+        if (delay == null) {
+            metrics = metrics.copy(retryDeadlineAt = deadline, retryExhausted = true)
+            engine?.defaultAccount?.pauseRegister()
+            publish()
+            return
+        }
+        val token = generation
+        metrics = metrics.copy(retryDeadlineAt = deadline, nextRetryAt = now + delay)
+        val task = Runnable {
+            if (token != generation || testing || callActive) return@Runnable
+            retryTask = null
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                metrics = metrics.copy(nextRetryAt = null, retryExhausted = true)
+                engine?.defaultAccount?.pauseRegister()
+                publish()
+                return@Runnable
+            }
+            metrics = metrics.copy(retryAttempt = metrics.retryAttempt + 1, nextRetryAt = null)
+            (current ?: measuredServer)?.let { try { start(it, it.primary) } catch (_: Exception) { } }
+        }
+        retryTask = task
+        handler.postDelayed(task, delay)
+        publish()
+    }
+    private val timeout = Runnable { retryAfter = 0; failed(0,Registration.TIMEOUT) }
 
     // Stop the old core outside its callback. Never move an INVITE or a live call.
     private fun failed(code: Int, failureState: Registration = Registration.FAILED) {
         val settings = current ?: return
         val core = engine ?: return
+        if (state in listOf(Registration.FAILED, Registration.TIMEOUT) && (retryTask != null || terminalFailure || metrics.retryExhausted)) return
+        if (!testing) {
+            metrics = metrics.copy(lastFailureWallTime = System.currentTimeMillis(), lastFailureCode = code,
+                failureCount = metrics.failureCount + 1, connectedAt = null, connectedWallTime = null)
+        }
+        if (!testing && RegistrationRetry.retryable(code) && metrics.retryDeadlineAt == null)
+            metrics = metrics.copy(retryDeadlineAt = SystemClock.elapsedRealtime() + RegistrationRetry.BUDGET_MS)
+        if (budgetExpired()) return
         val backup = settings.backup
         if (backup != null && active == settings.primary && backup != active &&
             connectionFailure(code) && core.callsNb == 0) {
             handler.removeCallbacks(timeout)
             state = Registration.WAITING
+            if (!testing) {
+                if (metrics.retryDeadlineAt == null) metrics = metrics.copy(retryDeadlineAt = SystemClock.elapsedRealtime() + RegistrationRetry.BUDGET_MS)
+                metrics = metrics.copy(failoverCount = metrics.failoverCount + 1)
+            }
+            val token = generation
             handler.post {
-                if (core != engine || state != Registration.WAITING || core.callsNb != 0) return@post
+                if (token != generation || core != engine || state != Registration.WAITING || core.callsNb != 0 || budgetExpired()) return@post
                 try {
                     start(settings,backup)
                 } catch (_: Exception) {
                     // start() has already reported the failure and released the core.
                 }
             }
-        } else update(failureState,failure(code) + " · " + metadata(core))
+        } else {
+            core.defaultAccount?.pauseRegister()
+            if (!RegistrationRetry.retryable(code)) terminalFailure = true
+            update(failureState,failure(code) + " · " + metadata(core))
+            if (!testing && RegistrationRetry.retryable(code)) scheduleRetry()
+        }
     }
 
     private fun networkHelp(): String {
@@ -84,7 +215,11 @@ class SipSession(private val context: Context, val changed: (Registration,String
 
     private fun update(state: Registration, detail: String = "") {
         if (state != Registration.WAITING) handler.removeCallbacks(timeout)
-        else if (this.state != Registration.WAITING) handler.postDelayed(timeout,if (onBackup) 10_000L else 5_000L)
+        else if (this.state != Registration.WAITING) {
+            val limit = if (onBackup) 10_000L else 5_000L
+            val remaining = if (testing) limit else metrics.retryDeadlineAt?.let { (it - SystemClock.elapsedRealtime()).coerceAtLeast(0) } ?: limit
+            handler.postDelayed(timeout, minOf(limit, remaining))
+        }
         this.state = state
         this.detail = detail
         val info = if (onBackup) context.getString(R.string.via_backup) else ""
@@ -93,6 +228,19 @@ class SipSession(private val context: Context, val changed: (Registration,String
     }
 
     fun connect(s: Settings, refresh: Boolean = false): Core {
+        if (!testing) {
+            if (measuredServer?.sameServer(s) != true) {
+                cancelRetry(true)
+                metrics = RegistrationSnapshot(Registration.IDLE)
+                everConnected = false
+                measuredServer = s
+            } else if (refresh) cancelRetry(true)
+            else if (retryTask != null || metrics.retryExhausted || terminalFailure || metrics.retryDeadlineAt != null) {
+                if (retryTask == null && metrics.retryDeadlineAt != null && !metrics.retryExhausted && !terminalFailure)
+                    scheduleRetry()
+                return engine ?: throw IllegalStateException("Registration is paused")
+            }
+        }
         engine?.let {
             if (current?.sameServer(s) == true && !refresh &&
                 state in listOf(Registration.READY, Registration.WAITING, Registration.OFFLINE)) return it
@@ -114,7 +262,7 @@ class SipSession(private val context: Context, val changed: (Registration,String
         }
         waitingCall = ready
         try {
-            connect(s, refresh = current?.sameServer(s) == true && state == Registration.OFFLINE)
+            connect(s)
             if (state != Registration.WAITING && state != Registration.IDLE) deliverCall()
         } catch (_: Exception) {
             deliverCall()
@@ -134,8 +282,10 @@ class SipSession(private val context: Context, val changed: (Registration,String
 
     private fun start(s: Settings, endpoint: Endpoint): Core {
         stopCore()
+        if (!testing) metrics = metrics.copy(connectedAt = null, connectedWallTime = null)
         current = s
         active = endpoint
+        attemptStarted = SystemClock.elapsedRealtime()
         update(Registration.WAITING)
         try {
             val factory = Factory.instance()
@@ -171,33 +321,66 @@ class SipSession(private val context: Context, val changed: (Registration,String
         } catch (e: Exception) {
             stopCore()
             update(Registration.FAILED,context.getString(R.string.check_server))
+            if (!testing) {
+                metrics = metrics.copy(lastFailureWallTime = System.currentTimeMillis(), lastFailureCode = 0, failureCount = metrics.failureCount + 1)
+                current = s
+                if (metrics.retryDeadlineAt == null)
+                    metrics = metrics.copy(retryDeadlineAt = SystemClock.elapsedRealtime() + RegistrationRetry.BUDGET_MS)
+                scheduleRetry()
+            }
             throw e
         }
     }
 
     override fun onAccountRegistrationStateChanged(core: Core, account: Account, state: RegistrationState, message: String) {
         if (core != engine) return
+        if (!testing && (terminalFailure || metrics.retryExhausted || budgetExpired())) {
+            core.defaultAccount?.pauseRegister()
+            return
+        }
         when (state) {
-            RegistrationState.Ok -> update(Registration.READY)
-            RegistrationState.Progress, RegistrationState.Refreshing -> update(Registration.WAITING)
-            RegistrationState.Failed -> failed(account.errorInfo.protocolCode)
-            else -> update(Registration.IDLE)
+            RegistrationState.Ok -> {
+                if (!testing) {
+                    val now = SystemClock.elapsedRealtime()
+                    val wasConnected = metrics.connectedAt != null
+                    val hadPriorConnection = metrics.connectedWallTime != null || metrics.reconnectCount > 0 || everConnected
+                    cancelRetry(true)
+                    metrics = metrics.copy(connectedAt = metrics.connectedAt ?: now,
+                        connectedWallTime = metrics.connectedWallTime ?: System.currentTimeMillis(),
+                        lastLatencyMs = (now - attemptStarted).coerceAtLeast(0),
+                        reconnectCount = metrics.reconnectCount + if (!wasConnected && hadPriorConnection) 1 else 0)
+                    everConnected = true
+                }
+                update(Registration.READY)
+            }
+            RegistrationState.Progress, RegistrationState.Refreshing -> {
+                if (this.state != Registration.WAITING) attemptStarted = SystemClock.elapsedRealtime()
+                update(Registration.WAITING)
+            }
+            RegistrationState.Failed -> {
+                retryAfter = account.errorInfo.retryAfter.toLong().coerceAtLeast(0) * 1000L
+                failed(account.errorInfo.protocolCode)
+            }
+            else -> if (this.state != Registration.FAILED && this.state != Registration.TIMEOUT &&
+                retryTask == null && !terminalFailure && !metrics.retryExhausted) update(Registration.IDLE)
         }
     }
 
     override fun onNetworkReachable(core: Core, reachable: Boolean) {
         if (core != engine) return
+        if (!testing && (terminalFailure || metrics.retryExhausted || budgetExpired())) return
         if (!reachable) {
             wasOffline = true
+            if (!testing) metrics = metrics.copy(connectedAt = null, connectedWallTime = null)
             update(Registration.OFFLINE,context.getString(R.string.offline_help))
-        } else if (wasOffline && state != Registration.READY && !callActive && core.callsNb == 0 && !refreshPosted) {
+        } else if (wasOffline && state != Registration.READY && !callActive && !testing && core.callsNb == 0 && !refreshPosted) {
             wasOffline = false
             refreshPosted = true
             handler.post {
                 refreshPosted = false
                 val settings = current
                 if (core == engine && settings != null && state != Registration.READY && !callActive && core.callsNb == 0) {
-                    try { connect(settings, refresh = true) } catch (_: Exception) { }
+                    networkAvailable()
                 }
             }
         }
@@ -209,7 +392,16 @@ class SipSession(private val context: Context, val changed: (Registration,String
 
     fun close() {
         cancelPendingCall()
+        cancelRetry()
+        val keepFailure = terminalFailure || metrics.retryExhausted
+        val savedState = state
+        val savedDetail = detail
         stopCore()
+        if (keepFailure) {
+            state = savedState
+            detail = savedDetail
+            publish()
+        } else update(Registration.IDLE)
     }
 
     private fun stopCore() {
@@ -219,7 +411,7 @@ class SipSession(private val context: Context, val changed: (Registration,String
         val core = engine
         engine = null
         if (core == null) {
-            if (state != Registration.IDLE) update(Registration.IDLE)
+            state = Registration.IDLE
             return
         }
         core.removeListener(this)
@@ -230,6 +422,6 @@ class SipSession(private val context: Context, val changed: (Registration,String
             core.iterate()
         }
         core.stop()
-        update(Registration.IDLE)
+        state = Registration.IDLE
     }
 }

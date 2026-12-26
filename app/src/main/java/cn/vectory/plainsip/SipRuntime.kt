@@ -1,24 +1,49 @@
 package cn.vectory.plainsip
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Handler
+import android.os.Looper
 
-/** Process-wide owner of the registration core. All methods run on the main thread. */
-data class RegistrationSnapshot(val state: Registration, val detail: String, val onBackup: Boolean)
+enum class EndpointRole { PRIMARY, BACKUP }
+
+data class RegistrationSnapshot(
+    val state: Registration,
+    val detail: String = "",
+    val activeEndpoint: EndpointRole? = null,
+    val connectedAt: Long? = null,
+    val connectedWallTime: Long? = null,
+    val lastFailureWallTime: Long? = null,
+    val lastFailureCode: Int? = null,
+    val lastLatencyMs: Long? = null,
+    val retryAttempt: Int = 0,
+    val nextRetryAt: Long? = null,
+    val retryDeadlineAt: Long? = null,
+    val retryExhausted: Boolean = false,
+    val failoverCount: Int = 0,
+    val failureCount: Int = 0,
+    val reconnectCount: Int = 0,
+    val testing: Boolean = false
+) { val onBackup get() = activeEndpoint == EndpointRole.BACKUP }
 
 object SipRuntime {
     private var instance: SipSession? = null
-    private var current = RegistrationSnapshot(Registration.IDLE, "", false)
+    private var current = RegistrationSnapshot(Registration.IDLE)
     private val listeners = mutableSetOf<(RegistrationSnapshot) -> Unit>()
     private var uiVisible = false
     private var serviceActive = false
     private var callActive = false
     private var deferred: Pair<Settings, Boolean>? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var wasOffline = false
+    private val handler = Handler(Looper.getMainLooper())
     var testing = false
         private set
     private val keepCore get() = uiVisible || serviceActive || callActive
 
     fun session(context: Context): SipSession = instance ?: SipSession(context.applicationContext) { state, detail ->
-        current = RegistrationSnapshot(state, detail, instance?.onBackup == true)
+        current = instance?.snapshot(state, detail) ?: RegistrationSnapshot(state, detail)
         listeners.toList().forEach { it(current) }
     }.also { it.callActive = callActive; instance = it }
 
@@ -28,48 +53,69 @@ object SipRuntime {
         listener(current)
         return { listeners.remove(listener) }
     }
-
     fun snapshot() = current
 
-    private fun releaseIfUnused() {
-        if (!keepCore) {
-            deferred = null
-            instance?.close()
+    private fun updateNetwork(context: Context) {
+        val appContext = context.applicationContext
+        val manager = appContext.getSystemService(ConnectivityManager::class.java)
+        if (keepCore && networkCallback == null) {
+            wasOffline = manager.activeNetwork == null
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onLost(network: Network) { handler.post { if (networkCallback === this && manager.activeNetwork == null) wasOffline = true } }
+                override fun onAvailable(network: Network) { handler.post {
+                    if (networkCallback === this && wasOffline) {
+                        wasOffline = false
+                        instance?.networkAvailable()
+                    }
+                } }
+            }
+            try { manager.registerDefaultNetworkCallback(callback); networkCallback = callback } catch (_: Exception) { }
+        } else if (!keepCore) {
+            val oldCallback = networkCallback
+            networkCallback = null
+            if (oldCallback != null) {
+                try { manager.unregisterNetworkCallback(oldCallback) } catch (_: Exception) { }
+            }
         }
     }
-    fun setUiVisible(context: Context, visible: Boolean) { uiVisible = visible; releaseIfUnused() }
-    fun setServiceActive(context: Context, active: Boolean) { serviceActive = active; releaseIfUnused() }
+    private fun releaseIfUnused(context: Context) {
+        updateNetwork(context)
+        if (!keepCore) { deferred = null; instance?.close() }
+    }
+    fun setUiVisible(context: Context, visible: Boolean) { uiVisible = visible; releaseIfUnused(context) }
+    fun setServiceActive(context: Context, active: Boolean) { serviceActive = active; releaseIfUnused(context) }
     fun setCallActive(context: Context, active: Boolean) {
         callActive = active
         instance?.callActive = active
-        if (!active) {
+        if (active) instance?.suspendRetries() else {
             val pending = deferred
             deferred = null
             if (pending != null && keepCore && !testing) reconcile(context, pending.first, pending.second)
+            else instance?.resumeRetries()
         }
-        releaseIfUnused()
+        releaseIfUnused(context)
     }
-
     fun reconcile(context: Context, settings: Settings, refresh: Boolean = false) {
         if (testing || !keepCore) return
-        if (callActive) {
-            deferred = settings to (deferred?.second == true || refresh)
-            return
-        }
+        if (callActive) { deferred = settings to (deferred?.second == true || refresh); return }
         if (settings.error() != null) { instance?.close(); return }
         try { session(context).connect(settings, refresh) } catch (_: Exception) { }
     }
-
     fun startTest(context: Context, draft: Settings) {
         if (callActive) return
+        val wasTesting = testing
         testing = true
+        if (!wasTesting) session(context).beginTest()
         try { session(context).connect(draft, refresh = true) } catch (_: Exception) { }
     }
-
     fun endTest(context: Context, saved: Settings?) {
         if (!testing) return
         testing = false
-        if (keepCore && saved != null && saved.error() == null) reconcile(context, saved, refresh = true)
+        instance?.endTest()
+        if (keepCore && saved != null && saved.error() == null) {
+            reconcile(context, saved)
+            instance?.resumeRetries()
+        }
         else if (!callActive) instance?.close()
     }
 }

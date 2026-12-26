@@ -104,7 +104,8 @@ class WidgetSetup : Activity() {
             selected = rows[index].id
             chooseIcon()
         }
-        dialog.show()
+        val shown = dialog.show()
+        LiquidGlass.styleDialog(shown)
     }
 
     private fun chooseIcon() {
@@ -126,11 +127,10 @@ class WidgetSetup : Activity() {
                 val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
                 runCatching { startActivityForResult(pick,1) }.onFailure { imageError() }
             }.show()
+        LiquidGlass.styleDialog(dialog)
         widgetIcons.forEachIndexed { index,(image,label) ->
             val button = ImageButton(this).apply {
-                val out = android.util.TypedValue()
-                theme.resolveAttribute(android.R.attr.selectableItemBackground,out,true)
-                setBackgroundResource(out.resourceId)
+                background = LiquidGlass.ripple(this@WidgetSetup, GlassRole.KEY, 16f)
                 setImageResource(image)
                 setColorFilter(getColor(R.color.accent))
                 contentDescription = getString(label)

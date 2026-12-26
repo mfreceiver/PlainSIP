@@ -2,11 +2,9 @@ package cn.vectory.plainsip
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.provider.Settings as AndroidSettings
 import android.view.*
 import android.widget.*
@@ -90,12 +88,8 @@ class CallOverlay(private val context: Context) {
             setPadding(dp(15),0,dp(16),0)
             minimumHeight = dp(48)
             elevation = dp(5).toFloat()
-            background = RippleDrawable(ColorStateList.valueOf(0x33ffffff),
-                GradientDrawable().apply {
-                    cornerRadius = dp(28).toFloat()
-                    setColor(context.getColor(R.color.overlay_bg))
-                }, null)
-            addView(ImageView(context).apply { setImageResource(R.drawable.ic_call) },dp(20),dp(20))
+            background = LiquidGlass.ripple(context, GlassRole.CALL_CONTROL, 24f, 0xcc06343b.toInt())
+            addView(ImageView(context).apply { setImageResource(R.drawable.ic_call); setColorFilter(Color.WHITE) },dp(20),dp(20))
             timer = Chronometer(context).apply {
                 setTextColor(Color.WHITE)
                 textSize = 16f

@@ -8,7 +8,6 @@
     <string name="verified">APK verified. Open the system installer?</string>
     <string name="install">Install</string>
     <string name="allow_install">Allow installs from PlainSIP in system settings, then return and tap Install.</string>
-    <string name="bluetooth_request_guidance">Bluetooth is optional. Tap its row to request access separately for Bluetooth devices.</string>
     <string name="download_progress">%1$.1f MB / %2$.1f MB</string>
     <string name="update_network_error">Could not reach the update service. Check your connection and try again.</string>
     <string name="update_metadata_error">The release information is invalid. Try again later.</string>

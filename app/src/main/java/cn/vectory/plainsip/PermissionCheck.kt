@@ -10,7 +10,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
-import android.util.TypedValue
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -68,19 +67,17 @@ internal class PermissionCheck(private val activity: Activity) {
         fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), 0, dp(8), 0)
+            setPadding(0, dp(4), 0, dp(4))
         }
-        val selectable = TypedValue()
-        theme.resolveAttribute(android.R.attr.selectableItemBackground,selectable,true)
         fun item(label: Int) = TextView(activity).apply {
             setText(label)
             setTextColor(getColor(R.color.primary))
             textSize = 16f
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(52)
-            setPadding(dp(16),dp(8),dp(16),dp(8))
+            minimumHeight = dp(50)
+            setPadding(dp(22),dp(6),dp(22),dp(6))
             compoundDrawablePadding = dp(12)
-            setBackgroundResource(selectable.resourceId)
+            background = LiquidGlass.ripple(activity, GlassRole.CARD, 12f)
             isFocusable = true
         }
         val dialog = AlertDialog.Builder(this).setTitle(R.string.permission_check)
@@ -90,7 +87,7 @@ internal class PermissionCheck(private val activity: Activity) {
         val shownDialog = dialog.create()
         allRows.forEach { (name,state) ->
             val optional = name == R.string.bluetooth || name == R.string.overlay || name == R.string.install_access
-            val label = if (optional) getString(R.string.permission_optional,getString(name)) else getString(name)
+            val label = getString(name)
             val (image,color) = when (state) {
                 R.string.granted -> R.drawable.ic_permission_allowed to R.color.accent
                 R.string.denied -> if (optional) R.drawable.ic_permission_not_needed to R.color.secondary
@@ -98,7 +95,7 @@ internal class PermissionCheck(private val activity: Activity) {
                 else -> R.drawable.ic_permission_not_needed to R.color.secondary
             }
             val row = item(name).apply {
-                text = getString(R.string.permission_row,label,getString(state)) + "  ›"
+                text = label
                 val statusIcon = getDrawable(image)!!.mutate().apply { setTint(getColor(color)) }
                 setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,statusIcon,null)
                 contentDescription = getString(R.string.permission_row,label,getString(state))
@@ -129,17 +126,14 @@ internal class PermissionCheck(private val activity: Activity) {
                 shownDialog.dismiss()
                 AlertDialog.Builder(this@with).setTitle(R.string.permission_reason)
                     .setMessage(R.string.permission_details).setPositiveButton(R.string.close,null).show()
+                    .also { LiquidGlass.styleDialog(it) }
             }
-        })
-        list.addView(TextView(this).apply {
-            setText(R.string.bluetooth_request_guidance)
-            setTextColor(getColor(R.color.secondary))
-            setPadding(dp(16),dp(4),dp(16),dp(12))
         })
         val permissions = missing()
         if (permissions.isNotEmpty()) shownDialog.setButton(AlertDialog.BUTTON_NEUTRAL, getString(R.string.request_missing)) { _,_ ->
             requestPermissions(permissions.toTypedArray(),REVIEW)
         }
         shownDialog.show()
+        LiquidGlass.styleDialog(shownDialog)
     }
 }

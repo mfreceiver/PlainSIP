@@ -17,6 +17,9 @@ internal class SwipeTabs(context: Context) : LinearLayout(context) {
     private var y = 0f
     private var tracking = false
     private var velocity: VelocityTracker? = null
+    var progress: (Float) -> Unit = {}
+    var settled: () -> Unit = {}
+    private var dragging = false
     var switch: (Int) -> Unit = {}
     var canSwipe: (Int) -> Boolean = { true }
     var enabledForTabs = true
@@ -24,6 +27,7 @@ internal class SwipeTabs(context: Context) : LinearLayout(context) {
     init { orientation = VERTICAL }
 
     private fun reset() {
+        if (dragging) { dragging = false; settled() }
         tracking = false
         velocity?.recycle()
         velocity = null
@@ -52,7 +56,11 @@ internal class SwipeTabs(context: Context) : LinearLayout(context) {
                 val dy = abs(event.y - y)
                 if (dy > slop && dy >= abs(dx)) reset()
                 else if (abs(dx) > slop && abs(dx) > dy * 1.5f) {
-                    if (canSwipe(if (dx < 0) 1 else -1)) return true
+                    if (canSwipe(if (dx < 0) 1 else -1)) {
+                        dragging = true
+                        progress((-dx / width.coerceAtLeast(1)).coerceIn(-1f, 1f))
+                        return true
+                    }
                     reset()
                 }
             }
@@ -80,7 +88,13 @@ internal class SwipeTabs(context: Context) : LinearLayout(context) {
                 else if (tracking && abs(dx) < slop && dy < slop) performClick()
                 reset()
             }
-            MotionEvent.ACTION_MOVE -> velocity?.addMovement(event)
+            MotionEvent.ACTION_MOVE -> {
+                velocity?.addMovement(event)
+                if (dragging) {
+                    val offset = (x - event.x) / width.coerceAtLeast(1)
+                    progress(if (canSwipe(if (offset > 0) 1 else -1)) offset.coerceIn(-1f, 1f) else 0f)
+                }
+            }
         }
         return true
     }

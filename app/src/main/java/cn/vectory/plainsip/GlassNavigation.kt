@@ -1,0 +1,93 @@
+package cn.vectory.plainsip
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.LinearLayout
+
+/** Floating navigation; the caller binds this view to the scene's backdrop. */
+internal class GlassNavigation(context: Context, private val onSelect: (Int) -> Unit) : FrameLayout(context) {
+    private val density = resources.displayMetrics.density
+    private fun dp(value: Int) = (value * density + .5f).toInt()
+    private val indicator = View(context)
+    private val buttons = mutableListOf<ImageButton>()
+    private var selected = 1
+    private var position = 1f
+    private var animator: ValueAnimator? = null
+
+    init {
+        background = LiquidGlass.background(context, GlassRole.FLOATING, 30f)
+        clipToOutline = true
+        indicator.background = GradientDrawable().apply {
+            cornerRadius = dp(24).toFloat()
+            setColor(0x55ffffff)
+            setStroke(dp(1), 0x66ffffff)
+        }
+        addView(indicator, LayoutParams(1, dp(46), Gravity.START or Gravity.CENTER_VERTICAL))
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val icons = intArrayOf(R.drawable.ic_contacts, R.drawable.ic_call, R.drawable.ic_settings)
+        val labels = intArrayOf(R.string.contacts, R.string.calls, R.string.settings)
+        icons.indices.forEach { index ->
+            val button = ImageButton(context).apply {
+                setImageResource(icons[index])
+                contentDescription = context.getString(labels[index])
+                tooltipText = contentDescription
+                background = null
+                scaleType = android.widget.ImageView.ScaleType.CENTER
+                setOnClickListener { onSelect(index) }
+            }
+            buttons.add(button)
+            row.addView(button, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        }
+        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        updateColors()
+    }
+
+    private fun updateColors() {
+        buttons.forEachIndexed { index, button ->
+            button.isSelected = index == selected
+            button.setColorFilter(context.getColor(if (index == selected) R.color.accent else R.color.secondary))
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        layoutIndicator()
+    }
+
+    private fun layoutIndicator() {
+        if (width == 0) return
+        val cell = width / 3f
+        indicator.layoutParams = (indicator.layoutParams as LayoutParams).apply { width = (cell - dp(12)).toInt().coerceAtLeast(1) }
+        indicator.translationX = cell * position + dp(6)
+    }
+
+    fun select(index: Int, animate: Boolean) {
+        selected = index.coerceIn(0, 2)
+        updateColors()
+        animator?.cancel()
+        if (!animate || !ValueAnimator.areAnimatorsEnabled()) {
+            position = selected.toFloat()
+            layoutIndicator()
+        } else {
+            animator = ValueAnimator.ofFloat(position, selected.toFloat()).apply {
+                duration = 220
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { position = it.animatedValue as Float; layoutIndicator() }
+                start()
+            }
+        }
+    }
+
+    fun setPagePosition(position: Float) {
+        animator?.cancel()
+        this.position = position.coerceIn(0f, 2f)
+        layoutIndicator()
+    }
+}

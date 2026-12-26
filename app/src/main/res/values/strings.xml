@@ -41,7 +41,7 @@
     <string name="about">About</string>
     <string name="about_text" translatable="false">AGPL-3.0-only</string>
     <string name="record_calls">Automatically record calls</string>
-    <string name="expiry">Delete recordings after</string>
+    <string name="expiry">Delete recordings after (hours)</string>
     <string name="never">Never</string>
     <string name="cleanup_help">Fixed 100 MB cap. Favorites count toward the cap but are exempt from automatic deletion. History and notes are kept.</string>
     <string name="consent">Stored locally only. Inform all parties and get consent.</string>
@@ -122,7 +122,7 @@
     <string name="microphone">Microphone</string>
     <string name="notifications">Call notifications</string>
     <string name="network">Local network</string>
-    <string name="install_access">Install updates (optional)</string>
+    <string name="install_access">Install updates</string>
     <string name="granted">Allowed</string>
     <string name="denied">Not allowed</string>
     <string name="not_needed">No separate permission needed</string>
@@ -150,12 +150,10 @@
     <string name="prefix_help">Digits only. The selected category prefix is applied.</string>
     <string name="widget_delete_warning">Deleting this contact will break its home-screen widgets.</string>
     <string name="widget_description">Call a contact from your home screen</string>
-    <string name="hours_short">%1$dh</string>
     <string name="password_cleared">Password cleared after changing the server address or account. Enter it again.</string>
     <string name="testing_connection">Testing registration…</string>
     <string name="recording_not_saved">Recording not saved</string>
     <string name="note_present">Note present</string>
-    <string name="permission_optional">%1$s (optional)</string>
     <string name="waiting_to_call">Registering, will call once connected…</string>
     <string name="persistent_mode">Persistent mode</string>
     <string name="persistent_help">Keep SIP registered in the background with a status notification. May increase battery use.</string>

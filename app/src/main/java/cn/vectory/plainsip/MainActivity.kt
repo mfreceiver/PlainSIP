@@ -36,6 +36,18 @@ class MainActivity : Activity() {
     private var pendingTheme = false
     private var lastConfig = android.content.res.Configuration()
     private lateinit var root: SwipeTabs
+    private lateinit var scene: GlassScene
+    private lateinit var navigation: GlassNavigation
+    private var callsTab: CallsTab? = null
+    private var callsState = CallsState()
+    private var registrationSnapshot = RegistrationSnapshot(Registration.IDLE)
+    private var safeBottom = 0
+    private var contactsFab: View? = null
+    private var screenPage: View? = null
+    private var callsBack: android.window.OnBackInvokedCallback? = null
+    private val connectionDialog by lazy {
+        ConnectionStatusDialog(this, store, { configure(true) }, { permissionCheck.show() }, { register(refresh = true) })
+    }
     private val permissionCheck by lazy { PermissionCheck(this) }
     private var historyDialog: AlertDialog? = null
     private lateinit var page: LinearLayout
@@ -69,7 +81,7 @@ class MainActivity : Activity() {
             setTextColor(color)
             contentDescription = listOf(getString(label),detail).filter { it.isNotBlank() }.joinToString(" · ")
         }
-        testing?.apply {
+        if (registrationSnapshot.testing) testing?.apply {
             text = listOf(getString(registration.label),detail).filter { it.isNotBlank() }.joinToString(" · ")
             setTextColor(color)
             if (registration != Registration.WAITING && registration != Registration.IDLE) {
@@ -103,8 +115,11 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         foreground = true
+        scene.setAmbientActive(phone == null)
         SipRuntime.setUiVisible(this,true)
         unsubscribe = SipRuntime.observe(this) { snapshot ->
+            registrationSnapshot = snapshot
+            callsTab?.updateRegistration(snapshot)
             registration = snapshot.state
             detail = snapshot.detail
             onBackup = snapshot.onBackup
@@ -119,12 +134,13 @@ class MainActivity : Activity() {
     private fun maintainHistory() {
         history.maintain {
             runOnUiThread {
-                if (!isDestroyed && !isFinishing && tab == 2 && historyDialog == null && phone == null && player == null) show(2)
+                if (!isDestroyed && !isFinishing && tab == 1 && historyDialog == null && phone == null && player == null) callsTab?.refreshHistory()
             }
         }
     }
     override fun onStop() {
         foreground = false
+        scene.setAmbientActive(false)
         historyDialog?.dismiss()
         stopPlayer()
         if (SipRuntime.testing || testActive || testing != null || testedDraft != null) {
@@ -232,26 +248,55 @@ class MainActivity : Activity() {
     }
     private fun toast(msg: String) = Toast.makeText(this,msg,Toast.LENGTH_SHORT).show()
 
+    private fun applyBottomClearance() {
+        root.setPadding(root.paddingLeft, root.paddingTop, root.paddingRight, if (phone != null) safeBottom + dp(8) else 0)
+        if (phone != null) return
+        when (tab) {
+            1 -> callsTab?.setBottomInset(safeBottom + dp(82))
+            0, 2 -> screenPage?.let { page ->
+                page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, safeBottom + dp(if (tab == 0) 152 else 82))
+            }
+        }
+    }
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         lastConfig.setTo(resources.configuration)
+        scene = GlassScene(this)
         root = SwipeTabs(this)
-        root.canSwipe = { delta -> phone == null && pending == null && historyDialog == null && editor == null && tab + delta in 0..3 }
-        root.switch = { delta ->
-            val next = tab + delta
-            if (next in 0..3 && phone == null && pending == null) show(next)
+        navigation = GlassNavigation(this) { index ->
+            if (phone == null && pending == null) {
+                if (index == 1 && tab == 1 && callsState.collapsed) {
+                    callsState = callsState.copy(collapsed = false)
+                    callsTab?.bind(callsState, store.read(), contacts, registrationSnapshot)
+                } else if (index != tab) show(index)
+            }
         }
+        scene.content.addView(root, FrameLayout.LayoutParams(-1, -1))
+        scene.overlays.addView(navigation, FrameLayout.LayoutParams(dp(252), dp(58), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        scene.bindBackdrop(navigation, 30f)
+        root.canSwipe = { delta -> phone == null && pending == null && historyDialog == null && editor == null && tab + delta in 0..2 }
+        root.switch = { delta -> if (tab + delta in 0..2 && phone == null && pending == null) show(tab + delta) }
+        root.progress = { offset -> navigation.setPagePosition(tab + offset) }
+        root.settled = { navigation.select(tab, true) }
         fun applyInsets(i: WindowInsets) {
             val bars = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             val side = dp(if (resources.configuration.screenWidthDp < 370) 8 else 16)
-            root.setPadding(side+bars.left,bars.top,side+bars.right,bars.bottom+dp(8))
+            safeBottom = bars.bottom
+            root.setPadding(side + bars.left, bars.top, side + bars.right, root.paddingBottom)
+            (navigation.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = safeBottom + dp(12) }.also { navigation.layoutParams = it }
+            contactsFab?.let { fab -> (fab.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = safeBottom + dp(82); rightMargin = side + bars.right }.also { fab.layoutParams = it } }
+            applyBottomClearance()
         }
         applyInsets(windowManager.currentWindowMetrics.windowInsets)
-        root.setOnApplyWindowInsetsListener { _,i -> applyInsets(i); WindowInsets.CONSUMED }
-        setContentView(root)
-        root.requestApplyInsets()
-        tab = state?.getInt("tab") ?: 1
+        scene.setOnApplyWindowInsetsListener { _, i -> applyInsets(i); i }
+        setContentView(scene)
+        scene.requestApplyInsets()
+        val savedTab = state?.getInt("tab") ?: 1
+        tab = if (state != null && state.getInt("tabSchema", 1) < 2) when (savedTab) { 3 -> 2; 2 -> 1; else -> savedTab } else savedTab.coerceIn(0, 2)
         digits = state?.getString("digits") ?: ""
+        callsState = CallsState(state?.getString("callsDigits") ?: digits, state?.getBoolean("callsCollapsed") ?: false,
+            state?.getString("callsFirstEntryId"), state?.getInt("callsFirstOffsetPx") ?: 0)
         show(tab)
         if (state == null && intent.action != QUICK_CALL) permissionCheck.firstLaunch()
         if (state == null && !intent.hasCategory(Intent.CATEGORY_LAUNCHER) &&
@@ -272,8 +317,14 @@ class MainActivity : Activity() {
     }
 
     override fun onSaveInstanceState(out: Bundle) {
+        val live = callsTab?.currentState() ?: callsState
         out.putInt("tab",tab)
-        out.putString("digits",digits)
+        out.putInt("tabSchema",2)
+        out.putString("callsDigits",live.digits)
+        out.putBoolean("callsCollapsed",live.collapsed)
+        out.putString("callsFirstEntryId",live.firstEntryId)
+        out.putInt("callsFirstOffsetPx",live.firstOffsetPx)
+        out.putString("digits",live.digits)
         super.onSaveInstanceState(out)
     }
     override fun onNewIntent(intent: Intent) {
@@ -294,41 +345,56 @@ class MainActivity : Activity() {
         }
     }
     private fun show(index: Int) {
-        val previous = tab
         if (currentFocus is EditText) window.insetsController?.hide(WindowInsets.Type.ime())
+        callsBack?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+        callsBack = null
+        callsTab?.dispose()
+        callsTab = null
+        screenPage = null
+        contactsFab?.let { scene.unbindBackdrop(it); scene.overlays.removeView(it) }
+        contactsFab = null
         root.enabledForTabs = true
         historyDialog?.dismiss()
-        tab = index
+        tab = index.coerceIn(0, 2)
         stopPlayer()
         root.removeAllViews()
-        page = column().apply { setPadding(dp(4),dp(if (landscape) 2 else 12),dp(4),dp(8)) }
-        root.put(ScrollView(this).apply { isFillViewport = true; addView(page) },0,1f)
         badge = null
         root.setBackgroundColor(Color.TRANSPARENT)
+        navigation.visibility = View.VISIBLE
+        navigation.select(tab, true)
+        scene.setAmbientActive(foreground)
         val lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (resources.configuration.isNightModeActive) 0 else lightBars,lightBars)
-        val nav = row()
-        val icons = listOf(R.drawable.ic_contacts,R.drawable.ic_dialpad,R.drawable.ic_history,R.drawable.ic_settings)
-        listOf(getString(R.string.contacts),getString(R.string.dial),getString(R.string.history),getString(R.string.settings)).forEachIndexed { i, title ->
-            nav.cell(icon(icons[i],title,if (i == tab) green else gray,
-                if (i == tab) mint else Color.TRANSPARENT) { if (tab != i) show(i) }.apply {
-                    isSelected = i == tab
-                },50)
+        window.insetsController?.setSystemBarsAppearance(if (resources.configuration.isNightModeActive) 0 else lightBars, lightBars)
+        if (tab == 1) {
+            callsTab = CallsTab(this, scene, history, object : CallsActions {
+                override fun dial(number: String, title: String, fromPad: Boolean) = this@MainActivity.dial(number, title, fromPad)
+                override fun configureServer() = configure(true)
+                override fun showConnectionStatus() = connectionDialog.show()
+                override fun openEntry(entry: Entry, changed: (Entry) -> Unit) {
+                    val title = if (entry.pickup) getString(R.string.pickup_call) else entry.title
+                    val label = when (entry.result) { "cancelled" -> R.string.cancelled; "interrupted" -> R.string.interrupted; else -> R.string.unanswered }
+                    val status = if (entry.result == "connected") android.text.format.DateUtils.formatElapsedTime(entry.seconds) else getString(label)
+                    entryDialog(entry, title, status, history.file(entry).length() > 44, changed)
+                }
+                override fun stateChanged(state: CallsState) { callsState = state; digits = state.digits }
+            }).also {
+                root.addView(it.root, LinearLayout.LayoutParams(-1, 0, 1f))
+                it.bind(callsState, store.read(), contacts, registrationSnapshot)
+            }
+            callsBack = android.window.OnBackInvokedCallback {
+                if (callsTab?.onBack() != true) { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callsBack!!); callsBack = null; onBackPressedDispatcherFallback() }
+            }.also { onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, it) }
+        } else {
+            page = column().apply { setPadding(dp(4), dp(if (landscape) 2 else 12), dp(4), safeBottom + dp(if (tab == 0) 152 else 82)) }
+            screenPage = page
+            root.put(ScrollView(this).apply { isFillViewport = true; addView(page) }, 0, 1f)
+            if (tab == 0) directory() else settings()
         }
-        root.put(nav)
-        when (index) {
-            0 -> directory()
-            1 -> keypad()
-            2 -> callLog()
-            else -> settings()
-        }
-        if (previous != index && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            page.alpha = 0.3f
-            page.translationX = dp(if (previous < index) 16 else -16).toFloat()
-            page.animate().alpha(1f).translationX(0f).setDuration(170)
-                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-        }
+        applyBottomClearance()
+        scene.invalidateBackdrop()
     }
+    @Suppress("DEPRECATION")
+    private fun onBackPressedDispatcherFallback() { super.onBackPressed() }
     private fun keypad() {
         val s = store.read()
         val compact = landscape || resources.configuration.screenHeightDp < 690
@@ -398,12 +464,19 @@ class MainActivity : Activity() {
         setPadding(0,0,dp(4),0)
     }.also { addView(it,dp(20),dp(16)) }
 
-    private fun cardBackground() = ripple(surface)
+    private fun cardBackground() = LiquidGlass.ripple(this, GlassRole.CARD, 22f)
 
     private fun directory() {
         val header = row()
         header.put(text(getString(R.string.contacts),26,ink,true),56,1f)
-        header.put(icon(R.drawable.ic_plus,getString(R.string.add_contact)) { edit(null) })
+        val fab = icon(R.drawable.ic_plus,getString(R.string.add_contact)) { edit(null) }.apply {
+            background = LiquidGlass.ripple(this@MainActivity, GlassRole.FLOATING, 28f)
+        }
+        contactsFab = fab
+        scene.overlays.addView(fab, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply {
+            bottomMargin = safeBottom + dp(82); rightMargin = dp(16)
+        })
+        scene.bindBackdrop(fab, 28f)
         page.put(header)
         if (contacts.isEmpty()) emptyState(R.drawable.ic_contacts,R.string.empty_contacts,R.string.contact_help)
         val sorted = contacts.sortedForDisplay()
@@ -468,7 +541,7 @@ class MainActivity : Activity() {
                     .setNegativeButton(getString(R.string.cancel),null).setPositiveButton(getString(R.string.delete)) { _,_ ->
                         contacts.remove(c); saveDirectory()
                     }.show().getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(danger)
-            }.show()
+            }.show().also { LiquidGlass.styleDialog(it) }
     }
     private fun saveDirectory() { store.saveContacts(contacts); show(tab) }
     private fun LinearLayout.field(label: String, value: String, type: Int = InputType.TYPE_CLASS_TEXT): EditText {
@@ -543,7 +616,7 @@ class MainActivity : Activity() {
         form.put(pin,52)
         val dialog = AlertDialog.Builder(this).setTitle(if (c == null) getString(R.string.add_contact) else getString(R.string.edit_contact))
             .setView(ScrollView(this).apply { addView(form) })
-            .setNegativeButton(getString(R.string.cancel),null).setPositiveButton(getString(R.string.save),null).show()
+            .setNegativeButton(getString(R.string.cancel),null).setPositiveButton(getString(R.string.save),null).show().also { LiquidGlass.styleDialog(it) }
         editor = dialog
         dialog.setOnDismissListener { if (editor === dialog) editor = null }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -562,7 +635,7 @@ class MainActivity : Activity() {
     private fun EditText.value() = text.toString().trim()
     private fun option(image: Int, name: String, click: () -> Unit) {
         val item = row().apply {
-            background = ripple(surface)
+            background = LiquidGlass.ripple(this@MainActivity, GlassRole.CARD, 22f)
             setPadding(dp(12),dp(14),dp(10),dp(14))
             setOnClickListener { click() }
         }
@@ -574,7 +647,16 @@ class MainActivity : Activity() {
         page.put(item)
     }
     private fun settings() {
-        statusHeader(getString(R.string.settings))
+        page.put(text(getString(R.string.settings),26,ink,true),56)
+        page.put(Switch(this).apply {
+            text = getString(R.string.reduce_transparency)
+            contentDescription = getString(R.string.reduce_transparency_help)
+            setTextColor(ink)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = LiquidGlass.background(this@MainActivity, GlassRole.CARD, 22f)
+            isChecked = LiquidGlass.reduced(this@MainActivity)
+            setOnCheckedChangeListener { _, checked -> LiquidGlass.setReduced(this@MainActivity, checked); recreate() }
+        }, 56)
         option(R.drawable.ic_server,getString(R.string.sip_server)) { configure(true) }
         option(R.drawable.ic_dialpad,getString(R.string.rules)) { configure(false) }
         option(R.drawable.ic_record,getString(R.string.auto_record)) { recordingOptions() }
@@ -589,7 +671,7 @@ class MainActivity : Activity() {
                 .setMessage(R.string.about_text)
                 .setNegativeButton(R.string.close,null)
                 .setPositiveButton(R.string.check_updates) { _,_ -> updates.check() }
-                .show()
+                .show().also { LiquidGlass.styleDialog(it) }
         }
     }
 
@@ -608,7 +690,7 @@ class MainActivity : Activity() {
         periods.forEach { hours ->
             val choice = RadioButton(this).apply {
                 id = View.generateViewId()
-                text = if (hours == 0) getString(R.string.never) else getString(R.string.hours_short,hours)
+                text = if (hours == 0) getString(R.string.never) else hours.toString()
                 textSize = 14f
                 minWidth = 0
                 setPadding(0,0,0,0)
@@ -627,8 +709,8 @@ class MainActivity : Activity() {
                 val hours = periods[choices.indexOfChild(choices.findViewById(choices.checkedRadioButtonId)).coerceAtLeast(0)]
                 history.configure(enabled.isChecked,hours)
                 maintainHistory()
-                show(3)
-            }.show()
+                show(2)
+            }.show().also { LiquidGlass.styleDialog(it) }
     }
 
     private fun configure(server: Boolean) {
@@ -721,7 +803,7 @@ class MainActivity : Activity() {
             .setView(ScrollView(this).apply { addView(form) })
             .setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.save,null)
         if (server) builder.setNeutralButton(R.string.test,null)
-        val d = builder.show()
+        val d = builder.show().also { LiquidGlass.styleDialog(it) }
         if (server) d.getButton(AlertDialog.BUTTON_NEUTRAL).apply {
             testButton = this
             contentDescription = getString(R.string.test)
@@ -797,8 +879,27 @@ class MainActivity : Activity() {
     }
 
     private var playbackButton: ImageButton? = null
+    private var playbackBar: View? = null
+    private var playbackSeek: SeekBar? = null
+    private var playbackTime: TextView? = null
+    private var seeking = false
+    private val playbackHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val playbackTick = object : Runnable {
+        override fun run() {
+            val media = player ?: return
+            if (!seeking) {
+                val pos = runCatching { media.currentPosition }.getOrDefault(0)
+                val dur = runCatching { media.duration }.getOrDefault(0).coerceAtLeast(0)
+                playbackSeek?.apply { max = dur.coerceAtLeast(1); progress = pos.coerceIn(0,max) }
+                playbackTime?.text = "${android.text.format.DateUtils.formatElapsedTime(pos / 1000L)} / ${android.text.format.DateUtils.formatElapsedTime(dur / 1000L)}"
+            }
+            if (media.isPlaying) playbackHandler.postDelayed(this,200L)
+        }
+    }
 
     private fun stopPlayer() {
+        playbackHandler.removeCallbacks(playbackTick)
+        seeking = false
         player?.release()
         player = null
         playbackButton?.let {
@@ -807,6 +908,8 @@ class MainActivity : Activity() {
             playTag(it,false)
         }
         playbackButton = null
+        playbackSeek?.progress = 0
+        playbackBar?.visibility = View.GONE
     }
 
     private fun togglePlayback(e: Entry, control: ImageButton) {
@@ -820,6 +923,8 @@ class MainActivity : Activity() {
                 val pause = current.isPlaying
                 if (pause) current.pause() else current.start()
                 playTag(control,!pause)
+                playbackHandler.removeCallbacks(playbackTick)
+                if (!pause) playbackHandler.post(playbackTick)
             }.onFailure { failed() }
             return
         }
@@ -839,6 +944,8 @@ class MainActivity : Activity() {
                     control.isEnabled = true
                     control.alpha = 1f
                     playTag(control,true)
+                    playbackBar?.visibility = View.VISIBLE
+                    playbackHandler.post(playbackTick)
                 }.onFailure { failed() }
             }
             media.prepareAsync()
@@ -962,9 +1069,49 @@ class MainActivity : Activity() {
             },48)
         }
         form.put(controls)
+        if (recorded) {
+            val time = text("00:00 / 00:00",12,gray).apply {
+                gravity = Gravity.END
+                typeface = Typeface.MONOSPACE
+                setPadding(dp(8),0,dp(8),0)
+            }
+            val seek = SeekBar(this).apply {
+                progressTintList = ColorStateList.valueOf(green)
+                thumbTintList = ColorStateList.valueOf(green)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onStartTrackingTouch(bar: SeekBar) { seeking = true }
+                    override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                        if (fromUser) {
+                            val dur = bar.max
+                            time.text = "${android.text.format.DateUtils.formatElapsedTime(progress / 1000L)} / ${android.text.format.DateUtils.formatElapsedTime(dur / 1000L)}"
+                            if (!seeking) try { player?.seekTo(progress) } catch (_: Exception) { }
+                        }
+                    }
+                    override fun onStopTrackingTouch(bar: SeekBar) {
+                        seeking = false
+                        player?.let { try { it.seekTo(bar.progress) } catch (_: Exception) { } }
+                        playbackHandler.removeCallbacks(playbackTick)
+                        if (player?.isPlaying == true) playbackHandler.post(playbackTick)
+                    }
+                })
+            }
+            val bar = column().apply {
+                visibility = View.GONE
+                setPadding(0,dp(4),0,0)
+                put(seek)
+                put(time)
+            }
+            playbackBar = bar
+            playbackSeek = seek
+            playbackTime = time
+            form.put(bar)
+        }
         dialog.setOnDismissListener {
             if (historyDialog === dialog) historyDialog = null
             stopPlayer()
+            playbackBar = null
+            playbackSeek = null
+            playbackTime = null
             val value = note.text.toString()
             if (value != e.note) {
                 e = e.copy(note=value)
@@ -974,6 +1121,7 @@ class MainActivity : Activity() {
         }
         historyDialog = dialog
         dialog.show()
+        LiquidGlass.styleDialog(dialog)
     }
 
     private fun noteEditor(value: String) = EditText(this).apply {
@@ -982,6 +1130,8 @@ class MainActivity : Activity() {
         hint = getString(R.string.note_hint)
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         gravity = Gravity.TOP or Gravity.START
+        background = shape((ink and 0x00ffffff) or 0x0C000000,12)
+        setPadding(dp(12),dp(10),dp(12),dp(10))
         minLines = 3
         maxLines = 8
         setText(value)
@@ -1018,7 +1168,7 @@ class MainActivity : Activity() {
                 requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT),PermissionCheck.BLUETOOTH)
             }
         }
-        val dialog = builder.show()
+        val dialog = builder.show().also { LiquidGlass.styleDialog(it) }
         audioDialog = dialog
         dialog.setOnDismissListener { if (audioDialog === dialog) audioDialog = null }
     }
@@ -1027,7 +1177,7 @@ class MainActivity : Activity() {
         if (phone != null || pending != null) { toast(getString(R.string.calling)); return }
         updates.cancel()
         val s = store.read()
-        if (store.unreadable) { show(3); toast(getString(R.string.resave_password)); return }
+        if (store.unreadable) { show(2); toast(getString(R.string.resave_password)); return }
         s.error()?.let { toast(getString(it)); if (editor == null) configure(true); return }
         stopPlayer()
         editor?.dismiss()
@@ -1043,8 +1193,17 @@ class MainActivity : Activity() {
         var keypadDialog: AlertDialog? = null
         val automatic = history.automatic
         val audio = history.capture(entry)
+        callsBack?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+        callsBack = null
+        callsTab?.dispose(); callsTab = null
+        screenPage = null
+        contactsFab?.let { scene.unbindBackdrop(it); scene.overlays.removeView(it) }; contactsFab = null
+        scene.unbindBackdrop(navigation)
+        navigation.visibility = View.GONE
+        scene.setAmbientActive(false)
         root.removeAllViews()
         root.enabledForTabs = false
+        root.setPadding(root.paddingLeft, root.paddingTop, root.paddingRight, safeBottom + dp(8))
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
         window.insetsController?.setSystemBarsAppearance(0,lightBars)
@@ -1088,8 +1247,7 @@ class MainActivity : Activity() {
         content.put(recordingBadge)
         content.put(View(this),0,1.75f)
         val controls = column()
-        fun controlBackground(color: Int) = RippleDrawable(ColorStateList.valueOf(0x30ffffff),
-            shape(color,48).apply { setStroke(dp(1),0x25ffffff) },null)
+        fun controlBackground(color: Int) = LiquidGlass.ripple(this, GlassRole.CALL_CONTROL, 48f, color)
         val upper = row()
         val lower = row()
         fun LinearLayout.control(id: Int, label: Int, size: Int = 62, color: Int = panel,
@@ -1148,6 +1306,7 @@ class MainActivity : Activity() {
             note.requestFocus()
             dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
             dialog.show()
+            LiquidGlass.styleDialog(dialog)
         }
         val device = lower.control(R.drawable.ic_headset,R.string.audio_route) { audioDevices() }
         routeChanged = {
@@ -1175,6 +1334,7 @@ class MainActivity : Activity() {
             dialog.setOnDismissListener { keypadDialog = null }
             keypadDialog = dialog
             dialog.show()
+            LiquidGlass.styleDialog(dialog)
         }
         keypad.isEnabled = false
         keypad.alpha = 0.55f
@@ -1220,7 +1380,7 @@ class MainActivity : Activity() {
             failed = audio.length() <= 44
             history.finishCapture(audio) { ok ->
                 if (ok) runOnUiThread {
-                    if (!isDestroyed && tab == 2 && historyDialog == null && phone == null && player == null) show(2)
+                    if (!isDestroyed && tab == 1 && historyDialog == null && phone == null && player == null) callsTab?.refreshHistory()
                 } else runOnUiThread {
                     if (!isDestroyed) toast(getString(R.string.aac_failed))
                 }
@@ -1305,11 +1465,13 @@ class MainActivity : Activity() {
             SipRuntime.setCallActive(this,false)
             if (!isDestroyed && !isFinishing) {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                if (fromPad && connectedAt != 0L) digits = ""
+                scene.bindBackdrop(navigation, 30f)
+                if (fromPad && connectedAt != 0L) { digits = ""; callsState = callsState.copy(digits = "") }
                 if (pendingTheme) recreate() else show(tab)
                 toast(if (connectedAt != 0L && (automatic || recorded) && (failed || !recorded)) "$reason · ${getString(R.string.recording_not_saved)}" else reason)
             }
         })
+        applyBottomClearance()
         val currentPhone = checkNotNull(phone)
         SipRuntime.setCallActive(this,true)
         runCatching {
@@ -1337,7 +1499,7 @@ class MainActivity : Activity() {
             if (code == PermissionCheck.REVIEW) permissionCheck.show()
             if (android.os.Build.VERSION.SDK_INT >= 37 && Manifest.permission.ACCESS_LOCAL_NETWORK in names &&
                 checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED)
-                register(refresh=true)
+                register()
             return
         }
         val request = pending ?: return
@@ -1355,6 +1517,11 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         updates.cancel()
+        callsBack?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+        callsTab?.dispose()
+        connectionDialog.dismiss()
+        scene.unbindBackdrop(navigation)
+        contactsFab?.let { scene.unbindBackdrop(it) }
         overlay.hide()
         unsubscribe?.invoke()
         unsubscribe = null

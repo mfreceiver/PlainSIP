@@ -10,6 +10,7 @@ Android 15+ · ARM64 · English / Simplified Chinese · Dark mode · `cn.vectory
 
 ## Features
 
+- **Three tabs**: Contacts, Calls with integrated history and a floating glass dialpad, and Settings; T9 pinyin search is supported.
 - **Single account & failover**: Supports IPv4 or hostnames (default UDP 5060). Falls back to an optional backup address for the same account when the primary is unreachable (not on authentication rejection).
 - **Dialing & pickup**: The dial pad dials input verbatim. Favorites stay pinned in Contacts, with category prefixes for contacts and widgets, Direct feature codes (including `*`/`#` for pickup), and 1×1 speed dial widgets.
 - **Calls & notes**: Audio device selection, mute, DTMF, multiline notes, and recording (manual per call, auto-recording off by default; 72-hour retention unless favorited).

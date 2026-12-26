@@ -1,16 +1,24 @@
 <resources>
-    <color name="screen">#F5F8F8</color>
+    <color name="screen">#F5FAFA</color>
     <color name="surface">#FFFFFF</color>
-    <color name="accent">#007063</color>
+    <color name="accent">#006874</color>
     <color name="on_accent">#FFFFFF</color>
-    <color name="soft">#D7F3EB</color>
-    <color name="primary">#173033</color>
-    <color name="secondary">#566B70</color>
-    <color name="danger">#B93949</color>
+    <color name="soft">#D6EEF1</color>
+    <color name="primary">#171C1E</color>
+    <color name="secondary">#47484D</color>
+    <color name="danger">#BA1A1A</color>
     <color name="warning">#986000</color>
     <color name="internal_tag">#255DA6</color>
     <color name="interrupted">#944096</color>
-    <color name="widget_bg">#006F62</color>
+    <color name="widget_bg">#006874</color>
     <color name="call_red">#C62B40</color>
-    <color name="overlay_bg">#00685D</color>
+    <color name="overlay_bg">#06343B</color>
+    <color name="glass_base">#FFFFFF</color>
+    <color name="glass_edge">#345466</color>
+    <color name="glass_elevated">#FFFFFF</color>
+    <color name="ambient_mint">#13D6B4</color>
+    <color name="ambient_blue">#518BFF</color>
+    <color name="ambient_iris">#9474EF</color>
+    <color name="dispersion_mint">#29CEB8</color>
+    <color name="dispersion_blue">#739AFF</color>
 </resources>

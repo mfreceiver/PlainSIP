@@ -1,13 +1,9 @@
 package cn.vectory.plainsip
 
 import android.app.Activity
-import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.RemoteViews
 import org.json.JSONArray
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -26,20 +22,7 @@ class Launcher : Activity() {
     }
 }
 
-class PickupWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val intent = Intent(context, MainActivity::class.java).setAction(PICKUP)
-        val click = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
-        val view = RemoteViews(context.packageName, R.layout.pickup)
-        view.setOnClickPendingIntent(R.id.pickup, click)
-        manager.updateAppWidget(ids, view)
-    }
-}
-
-const val PICKUP = "cn.vectory.plainsip.PICKUP"
-data class Contact(val name: String, val externalLine: Boolean, val number: String)
-
-class Store(context: Context) {
+class Store(private val context: Context) {
     private val prefs = context.getSharedPreferences("phone", Context.MODE_PRIVATE)
     private fun key(): SecretKey {
         val alias = "cn.vectory.plainsip.sip"
@@ -64,8 +47,9 @@ class Store(context: Context) {
     fun read(): Settings {
         fun value(k: String, default: String = "") = prefs.getString(k, default)!!
         return Settings(value("host"), value("port","5060"), value("user"),
-            value("pickup"), value("local"), value("externalLine"), value("nickname"),
-            runCatching { password() }.getOrElse { unreadable = true; "" })
+            value("local"), value("externalLine"), value("nickname"),
+            runCatching { password() }.getOrElse { unreadable = true; "" },
+            prefs.getInt("internalDigits",3),prefs.getInt("externalDigits",4))
     }
 
     fun save(s: Settings) {
@@ -75,22 +59,42 @@ class Store(context: Context) {
             Base64.encodeToString(cipher.iv + cipher.doFinal(s.password.encodeToByteArray()),Base64.NO_WRAP)
         }
         prefs.edit().putString("host",s.host).putString("port",s.port).putString("user",s.user)
-            .putString("nickname",s.nickname).putString("secret",secret).putString("pickup",s.pickup)
+            .putString("nickname",s.nickname).putString("secret",secret)
+            .putInt("internalDigits",s.internalDigits).putInt("externalDigits",s.externalDigits)
             .putString("local",s.local).putString("externalLine",s.externalLine).apply()
         unreadable = false
     }
 
     fun contacts(): MutableList<Contact> {
         val rows = JSONArray(prefs.getString("contacts","[]"))
-        return MutableList(rows.length()) {
+        val contacts = MutableList(rows.length()) {
             val row = rows.getJSONArray(it)
-            Contact(row.getString(0),row.getBoolean(1),row.getString(2))
+            Contact(row.getString(0),row.getBoolean(1),row.getString(2),
+                row.optBoolean(3),row.optBoolean(4),row.optString(5).ifEmpty { java.util.UUID.randomUUID().toString() })
         }
+        val pickup = prefs.getString("pickup",null)
+        if (!pickup.isNullOrBlank()) {
+            val contact = Contact(context.getString(R.string.pickup),false,pickup,direct=true,pinned=true)
+            contacts.add(contact)
+            PickupWidget.ids(context).forEach { bind(it,contact.id) }
+        }
+        if (pickup != null || (0 until rows.length()).any { rows.getJSONArray(it).length() < 6 })
+            saveContacts(contacts)
+        return contacts
+    }
+
+    fun bind(widget: Int, id: String?) = prefs.edit().putString("widget_$widget",id).apply()
+    fun selected(widget: Int): Contact? {
+        val rows = contacts()
+        return rows.find { it.id == prefs.getString("widget_$widget",null) }
     }
 
     fun saveContacts(rows: List<Contact>) {
+        require(rows.count { it.pinned } <= 3)
         val data = JSONArray()
-        rows.forEach { data.put(JSONArray().put(it.name).put(it.externalLine).put(it.number)) }
-        prefs.edit().putString("contacts",data.toString()).apply()
+        rows.forEach { data.put(JSONArray().put(it.name).put(it.externalLine).put(it.number)
+            .put(it.direct).put(it.pinned).put(it.id)) }
+        prefs.edit().putString("contacts",data.toString()).remove("pickup").apply()
+        PickupWidget.refresh(context)
     }
 }

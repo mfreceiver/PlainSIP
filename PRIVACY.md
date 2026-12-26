@@ -1,0 +1,19 @@
+# 隐私说明 / Privacy
+
+## 简体中文
+
+- PlainSIP 向你配置的 SIP 服务器注册、拨号和传输通话相关数据。连接测试也会临时注册。当前使用 UDP，请在可信网络使用，不保证信令或语音加密。
+- 麦克风用于通话。通知与可选悬浮窗用于通话控制。通讯录独立于系统通讯录，桌面组件会向桌面应用显示所选联系人姓名。
+- 账号、设置、联系人、历史、备注和录音存于应用私有空间。非空密码由 Android Keystore 管理的密钥加密，其他数据没有额外的应用层加密。未集成广告或分析服务。
+- 自动录音默认关闭。启用前请告知通话各方并取得必要许可。临时 WAV 转为 AAC/M4A，失败时保留原文件待重试。默认清理超过 72 小时的录音，可设置容量限制。收藏录音计入容量但免于自动清理。手动分享产生的外部副本不受应用控制。
+- 仅手动检查更新时请求 GitHub Releases，下载时访问 GitHub 及其文件分发服务。对方可收到 IP 地址和请求信息。更新请求不附带 SIP 账号、联系人或录音。安装权限用于用户确认后的系统安装流程。关于页项目链接会在外部应用打开。
+- 可在应用中删除联系人、通话记录或单独删除录音。清除应用数据或卸载会移除本地数据，不会删除交换机日志和已分享副本。
+
+## English
+
+- Registration, testing and calling contact your configured SIP server. Use a trusted network. SIP uses UDP and there is no guarantee of encrypted signaling or audio.
+- Calls use the microphone. Notifications and the optional overlay provide call controls. Contacts are separate from the system address book. Widgets expose the chosen display name to the home screen app.
+- Settings, contacts, history, notes and recordings stay in private app storage. A key managed by Android Keystore encrypts nonempty passwords. Other data has no additional app-level encryption. No ads or analytics SDKs.
+- Automatic recording is off by default. Inform everyone and obtain any necessary consent. Temporary WAV files are converted to AAC/M4A and retained for retry if conversion fails. Default retention is 72 hours with an optional size cap. Favorites count toward the cap but are exempt from automatic deletion. Shared copies are outside the app’s control.
+- Manual update checks contact GitHub Releases. Downloads use GitHub and its delivery infrastructure, which may receive your IP address and request information. Update requests do not include SIP credentials, contacts or recordings. Installation permission is for the user-confirmed system installer. The About link opens an external app.
+- Delete contacts, history entries or individual recordings in the app. Clearing storage or uninstalling removes local data, excluding copies already shared and logs on your PBX.

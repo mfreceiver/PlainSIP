@@ -1,4 +1,5 @@
 <resources>
+    <color name="brand">#007064</color>
     <style name="PhoneTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#00796C</item>

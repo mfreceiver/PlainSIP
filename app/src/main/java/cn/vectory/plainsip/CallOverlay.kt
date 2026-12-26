@@ -20,7 +20,7 @@ class CallOverlay(private val context: Context) {
     private var bubble: LinearLayout? = null
     private var timer: Chronometer? = null
     private var since = 0L
-    private var status = "呼叫中"
+    private var status = context.getString(R.string.calling)
     private fun dp(n: Int) = (context.resources.displayMetrics.density*n).toInt()
 
     fun update(message: String, connectedAt: Long) {
@@ -60,7 +60,7 @@ class CallOverlay(private val context: Context) {
                 setPadding(dp(9),0,0,0)
             }
             addView(timer)
-            contentDescription = "返回通话"
+            contentDescription = context.getString(R.string.return_call)
             setOnClickListener {
                 context.startActivity(Intent(context,MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
@@ -98,7 +98,13 @@ class CallOverlay(private val context: Context) {
     fun hide() {
         timer?.stop()
         timer = null
-        bubble?.let { runCatching { windows.removeViewImmediate(it) } }
+        bubble?.let { view ->
+            try {
+                windows.removeViewImmediate(view)
+            } catch (_: IllegalArgumentException) {
+                // Already detached.
+            }
+        }
         bubble = null
     }
 }

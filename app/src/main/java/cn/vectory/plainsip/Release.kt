@@ -10,8 +10,8 @@ internal object Release {
     }
 
     fun asset(abis: List<String>): String {
-        val abi = abis.first { it == "arm64-v8a" || it == "x86_64" }
-        return "app-$abi-release.apk"
+        require("arm64-v8a" in abis)
+        return "app-arm64-v8a-release.apk"
     }
 
     fun checksum(sums: String, file: String): String {

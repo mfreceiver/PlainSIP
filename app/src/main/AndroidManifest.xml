@@ -8,13 +8,11 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
-    <uses-permission android:name="android.permission.CAMERA" tools:node="remove"/>
     <uses-permission android:name="android.permission.VIBRATE" tools:node="remove"/>
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" tools:node="remove"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" tools:node="remove"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" tools:node="remove"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove"/>
-    <application android:label="PlainSIP" android:allowBackup="false" android:icon="@drawable/phone" android:theme="@style/PhoneTheme">
+    <application android:label="PlainSIP" android:allowBackup="false" android:dataExtractionRules="@xml/backup" android:icon="@mipmap/launcher" android:theme="@style/PhoneTheme">
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/updates"/>
         </provider>
@@ -27,7 +25,10 @@
             </intent-filter>
         </activity>
         <activity android:name=".MainActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"/>
-        <receiver android:name=".PickupWidget" android:exported="false" android:label="抢接">
+        <activity android:name=".WidgetSetup" android:exported="true" android:excludeFromRecents="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
+        </activity>
+        <receiver android:name=".PickupWidget" android:exported="false" android:label="@string/shortcut">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/pickup"/>
         </receiver>

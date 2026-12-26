@@ -1,3 +1,9 @@
+# 0.6.1-dev · 未发布 / Unreleased
+
+- 抢接改用直拨联系人，旧号码自动迁移。拨号盘最多固定三人，每个桌面组件独立选择联系人。
+- 可配置分机位数及前缀。完善首次配置、关于页、图标、简体中文和英文界面。
+- Direct contacts replace dedicated pickup settings. Pin up to three contacts and select each widget separately. Custom extension lengths, setup guidance, adaptive icon and English / Simplified Chinese UI.
+
 # v0.6.0
 
 PlainSIP 首个公开版，要求 Android 15 或以上。仅提供 arm64-v8a 安装包。包名更改为 cn.vectory.plainsip，旧开发版数据不会自动迁移。

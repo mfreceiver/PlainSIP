@@ -5,13 +5,13 @@ import android.os.Looper
 import org.linphone.core.*
 
 /** One outbound call on the foreground SIP account. */
-class Phone(private val session: SipSession, private val recording: java.io.File?,
+class Phone(private val context: android.content.Context, private val session: SipSession, private val recording: java.io.File?,
             private val status: (String, Boolean) -> Unit,
-            private val finished: (String) -> Unit) : CoreListenerStub() {
+            private val finished: (String, Boolean) -> Unit) : CoreListenerStub() {
     private var engine: Core? = null
     private var call: Call? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val timeout = Runnable { end("呼叫超时") }
+    private val timeout = Runnable { end(context.getString(R.string.call_timeout)) }
     private var closing = false
     private var recordAttempted = false
     // In SDK 5.5.52 currentParams.isRecording can stay false during local WAV capture.
@@ -34,7 +34,7 @@ class Phone(private val session: SipSession, private val recording: java.io.File
             if (recording != null) params.recordFile = recording.absolutePath
             call = checkNotNull(core.inviteAddressWithParams(address,params))
         } catch (e: Exception) {
-            end("无法发起呼叫，请检查 SIP 设置和网络")
+            end(context.getString(R.string.dial_failed))
         }
     }
 
@@ -42,17 +42,17 @@ class Phone(private val session: SipSession, private val recording: java.io.File
         if (call.dir != Call.Dir.Outgoing || (this.call != null && this.call != call)) return
         if (closing) return
         when (state) {
-            Call.State.OutgoingRinging -> status("振铃中", false)
+            Call.State.OutgoingRinging -> status(context.getString(R.string.ringing), false)
             Call.State.Connected, Call.State.StreamsRunning -> {
                 handler.removeCallbacks(timeout)
                 if (state == Call.State.StreamsRunning && recording != null && !recordAttempted) {
                     recordAttempted = true
                     call.startRecording()
                 }
-                status("通话中", true)
+                status(context.getString(R.string.in_call), true)
             }
-            Call.State.Error -> end("呼叫失败 · ${call.errorInfo.protocolCode} ${call.reason}")
-            Call.State.End -> end("通话已结束")
+            Call.State.Error -> end(context.getString(R.string.call_failed,call.errorInfo.protocolCode,call.reason))
+            Call.State.End -> end(context.getString(R.string.ended))
             else -> Unit
         }
     }
@@ -65,7 +65,7 @@ class Phone(private val session: SipSession, private val recording: java.io.File
         return true
     }
 
-    fun end(reason: String = "已挂断") {
+    fun end(reason: String? = null) {
         if (closing) return
         closing = true
         if (call?.state == Call.State.StreamsRunning) stopRecording()
@@ -78,7 +78,7 @@ class Phone(private val session: SipSession, private val recording: java.io.File
             }
             call = null
             engine = null
-            finished(reason)
+            finished(reason ?: context.getString(R.string.hung_up),reason == null)
         }
     }
 }

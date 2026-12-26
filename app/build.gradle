@@ -30,13 +30,13 @@ android {
     defaultConfig {
         minSdk = 35
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.6.0"
+        versionCode = 9
+        versionName = "0.6.1-dev"
     }
 }
 dependencies {
     testImplementation "junit:junit:4.13.2"
-    implementation "androidx.core:core:1.17.0"
+    implementation "androidx.core:core:1.19.1"
     implementation "androidx.media:media:1.8.0"
     if (project.hasProperty('localSdkAar')) implementation files(localSdkAar)
     else implementation 'org.linphone.minimal:linphone-sdk-android:5.5.52'

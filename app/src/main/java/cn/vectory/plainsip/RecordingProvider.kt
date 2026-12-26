@@ -21,10 +21,10 @@ class RecordingProvider : ContentProvider() {
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = context.contentResolver.getType(uri) ?: "audio/*"
                 putExtra(Intent.EXTRA_STREAM,uri)
-                clipData = android.content.ClipData.newUri(context.contentResolver,"录音",uri)
+                clipData = android.content.ClipData.newUri(context.contentResolver,context.getString(R.string.recording),uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            return Intent.createChooser(send,"分享录音")
+            return Intent.createChooser(send,context.getString(R.string.share))
         }
     }
     private fun resolve(uri: Uri): File {

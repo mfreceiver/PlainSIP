@@ -5,8 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import org.linphone.core.*
 
-enum class Registration(val label: String) {
-    IDLE("未注册"), WAITING("注册中…"), READY("已注册"), FAILED("注册失败"), TIMEOUT("注册超时"), OFFLINE("网络不可用")
+enum class Registration(val label: Int) {
+    IDLE(R.string.idle), WAITING(R.string.waiting), READY(R.string.ready), FAILED(R.string.failed), TIMEOUT(R.string.timeout), OFFLINE(R.string.offline)
 }
 
 /** A single in-memory SIP account shared by the foreground UI and any active call. */
@@ -62,7 +62,7 @@ class SipSession(private val context: Context, val changed: (Registration,String
             return core
         } catch (e: Exception) {
             close()
-            update(Registration.FAILED,"请检查服务器地址和端口")
+            update(Registration.FAILED,context.getString(R.string.check_server))
             throw e
         }
     }
@@ -75,8 +75,8 @@ class SipSession(private val context: Context, val changed: (Registration,String
             RegistrationState.Failed -> {
                 val code = account.errorInfo.protocolCode
                 update(Registration.FAILED,when (code) {
-                    401,403,407 -> "请检查账号和密码（$code）"
-                    0,408,503 -> "请检查网络、地址和端口"
+                    401,403,407 -> context.getString(R.string.check_auth,code)
+                    0,408,503 -> context.getString(R.string.check_network)
                     else -> "SIP $code"
                 })
             }

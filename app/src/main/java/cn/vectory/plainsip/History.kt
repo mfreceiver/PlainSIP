@@ -6,7 +6,7 @@ import java.io.File
 import java.util.UUID
 
 data class Entry(val id: String, val time: Long, val title: String, val number: String,
-                 val pickup: Boolean, val seconds: Long = 0, val result: String = "通话中断",
+                 val pickup: Boolean, val seconds: Long = 0, val result: String = "interrupted",
                  val favorite: Boolean = false, val note: String = "")
 
 internal val storageLimits = (0..100 step 20).toList()
@@ -38,7 +38,13 @@ class History(context: Context) {
         if (value !is String) return@mapNotNull null
         val data = JSONObject(value)
         Entry(key,data.getLong("time"),data.getString("title"),data.getString("number"),
-            data.getBoolean("pickup"),data.getLong("seconds"),data.getString("result"),
+            data.getBoolean("pickup"),data.getLong("seconds"),when (val result = data.getString("result")) {
+                "已连接","已接通" -> "connected"
+                "通话中断" -> "interrupted"
+                "已取消" -> "cancelled"
+                "未接通" -> "unanswered"
+                else -> result
+            },
             data.optBoolean("favorite"),data.optString("note",""))
     }.sortedByDescending { it.time }
 

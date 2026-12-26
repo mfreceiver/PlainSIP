@@ -22,7 +22,7 @@
     <string name="icon_team">Team</string>
     <string name="icon_person">Person</string>
     <string name="permission_reason">Why these permissions?</string>
-    <string name="permission_details">The microphone carries your voice. Call notifications let you return or hang up. Android 17+ requires local network access for a local PBX. The system may call it Nearby devices. Bluetooth audio needs access to connected devices.\n\nOverlays and installing updates are optional. You can change access in app settings.</string>
+    <string name="permission_details">The microphone carries your voice. Call notifications let you return or hang up. Android 17+ requires local network access for a local PBX. The system may call it Nearby devices. Bluetooth audio needs access to connected devices.\n\nWith overlay permission, a timer appears automatically when you leave an active call. Revoke access in system settings. Update installation access is optional.</string>
     <string name="diagnose">Registration details</string>
     <string name="retry">Retry</string>
     <string name="network_help">Connect to the PBX network and check the server address and UDP port.</string>

@@ -4,24 +4,24 @@
 
 A small SIP phone for a single PBX account on a trusted network. It registers in the foreground for outgoing calls and manual pickup. It declines incoming calls. Requires Android 15+. Public APKs support ARM64 only. Package `cn.vectory.plainsip` has separate storage from earlier development packages.
 
-**Upgrading from v0.6.0**  Enter the full number on the dial pad. Length-based prefixes have been removed. Existing pickup codes become pinned direct contacts. The interface follows the system language (English or Simplified Chinese).
+**Upgrading from v0.6.0**  Enter the full number on the dial pad. Length-based prefixes have been removed. Existing pickup codes become favorite direct contacts. The interface follows the system language (English or Simplified Chinese).
 
 ## Getting started
 
 1. Tap **Set up SIP server**. Enter a host, port (UDP 5060 by default) and account. Nickname and password are optional. Test connection temporarily registers the account without dialing.
-2. Enter the entire number on the dial pad, including any required prefix. Swipe horizontally between tabs. Settings → Contact prefixes applies only to contacts, pins and widgets. Internal and external prefixes default to blank. Local calls default to 99. Direct contacts never add a prefix.
-3. For pickup, add a contact named Pickup, select Direct and enter your PBX feature code. Direct numbers support * and #. Pin up to three contacts below the dial pad. Long-press a pin for details. Upgrading converts the previous pickup code to a pinned direct contact.
+2. Enter the entire number on the dial pad, including any required prefix. Swipe horizontally between tabs. Settings → Contact prefixes applies only to contacts, favorites and widgets. Internal and external prefixes default to blank. Local calls default to 99. Direct contacts never add a prefix.
+3. For pickup, add a contact named Pickup, select Direct and enter your PBX feature code. Direct numbers support * and #. Up to three favorites appear above the keypad until you enter a number. Tap to dial or hold for details. Clear the number to show favorites again. Upgrading converts the previous pickup code to a favorite direct contact.
 4. Add a 1×1 Speed dial widget and choose a contact. Tapping the widget calls that contact. Each widget displays a name and retains its own selection. Deleting a contact requires choosing again.
-5. Optional local recording is off by default. Obtain consent before enabling it. Play, favorite, annotate, share or delete recordings from History. Return to a call via the notification or optional overlay.
+5. Optional local recording is off by default. Obtain consent before enabling it. Play, favorite, annotate, share or delete recordings from History. Return to a call via the notification. With system overlay permission, a floating timer automatically appears when you leave an active call. Tap it to return.
 
 On first launch, PlainSIP requests microphone and notification access, plus local network permission on Android 17+. Review access under Settings → Permission check. Only tapping Check for updates contacts GitHub for updates. Both the installed and latest stable versions are shown. ARM64 users can download updates. The app checks SHA-256, package, version and signer before asking to open the system installer.
 
 ## Development version 0.8.0-dev
 
-- Tap the phone icon in history to call back the original dialed number. On an empty dial pad, tap Call once to recall the latest number and again to dial.
+- An icon beside the duration indicates a recording. Expand a history entry to play it or call back the original number. On an empty dial pad, tap Call once to recall the latest number and again to dial.
 - Use the headset button to choose a call audio device. Speaker remains a separate toggle. Bluetooth access is optional. Tap a failed registration badge for troubleshooting. See Permission check for access details.
 - The app follows system dark mode and splits the dial pad in landscape. Pick a built-in widget icon or an image via the system picker.
-- Tap a recording to pause, seek, skip 10 seconds in either direction or choose 0.75× to 2× playback. Leaving History or backgrounding the app stops playback.
+- During playback, use the controls to pause, seek, skip 10 seconds in either direction or choose 0.75× to 2× playback. Leaving History or backgrounding the app stops playback.
 
 ## Local builds
 

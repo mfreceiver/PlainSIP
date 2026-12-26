@@ -1,6 +1,5 @@
 package cn.vectory.plainsip
 
-import androidx.core.content.edit
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -12,11 +11,6 @@ import android.widget.*
 
 /** Visible only while the call screen is in the background. No number or contact name. */
 class CallOverlay(private val context: Context) {
-    private val prefs = context.getSharedPreferences("phone",Context.MODE_PRIVATE)
-    var enabled: Boolean
-        get() = prefs.getBoolean("overlay",false)
-        set(value) { prefs.edit { putBoolean("overlay",value) } }
-    val allowed get() = AndroidSettings.canDrawOverlays(context)
     private val windows = context.getSystemService(WindowManager::class.java)
     private var bubble: LinearLayout? = null
     private var timer: Chronometer? = null
@@ -34,7 +28,7 @@ class CallOverlay(private val context: Context) {
     }
 
     fun show() {
-        if (!enabled || !allowed || bubble != null) return
+        if (!AndroidSettings.canDrawOverlays(context) || bubble != null) return
         val p = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,

@@ -22,7 +22,7 @@
     <string name="icon_team">团队</string>
     <string name="icon_person">联系人</string>
     <string name="permission_reason">授权用途</string>
-    <string name="permission_details">麦克风用于通话，通知可让你返回通话或挂断。Android 17 起，连接本地交换机需要局域网权限，系统可能显示为「附近的设备」。蓝牙耳机需要连接附近设备的权限。\n\n悬浮窗和安装更新均为可选。拒绝后可在应用设置中重新授权。</string>
+    <string name="permission_details">麦克风用于通话，通知可让你返回通话或挂断。Android 17 起，连接本地交换机需要局域网权限，系统可能显示为「附近的设备」。蓝牙耳机需要连接附近设备的权限。\n\n授权悬浮窗后，通话退到后台时自动显示计时窗。可在系统设置中撤销授权。安装更新权限为可选。</string>
     <string name="diagnose">注册诊断</string>
     <string name="retry">重试</string>
     <string name="network_help">请连接交换机所在的网络，核对服务器地址及 UDP 端口。</string>

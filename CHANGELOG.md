@@ -1,10 +1,13 @@
 # 0.8.0-dev · 未发布 / Unreleased
 
-- 通话记录可直接回拨。空拨号盘点拨号键回填上次号码，再点拨出。
+- 简化设置列表。授予系统悬浮窗权限后，通话退到后台自动显示计时窗。
+- 收藏联系人显示在数字键上方，输入时隐藏。空号码时隐藏删除键。
+- 记录时间靠右居中，录音图标紧邻时长。展开记录后可回拨或播放。空拨号盘点拨号键回填上次号码，再点拨出。
 - 保留一键免提，新增音频设备选择和蓝牙连接授权。
 - 跟随系统深色模式，适配小屏、横屏和大字体。组件可从内置图标和本机图片中选择。
 - 录音支持拖动、前后跳 10 秒、暂停和倍速。新增权限用途说明与注册诊断。
-- Call back from history or recall the last number on an empty dial pad. Choose call audio devices and customize widget icons.
+- Settings use single-line labels. The call timer follows system overlay permission. Dial pad favorites disappear while typing.
+- Expand a history entry to play a recording or call back, or recall the last number on an empty dial pad. Choose call audio devices and customize widget icons.
 - System dark mode, adaptive layouts, recording seek and speed controls, permission explanations and SIP diagnostics.
 
 # v0.7.0

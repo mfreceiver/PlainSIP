@@ -1,6 +1,5 @@
 <resources>
     <string name="check_updates">检查更新</string>
-    <string name="manual_only">仅点按时连接 GitHub</string>
     <string name="checking">正在检查 GitHub…</string>
     <string name="current_version">暂无更新的稳定版</string>
     <string name="update_failed">检查、下载或校验失败，未安装更新</string>

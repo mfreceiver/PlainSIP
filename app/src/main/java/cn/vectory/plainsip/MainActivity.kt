@@ -313,12 +313,25 @@ class MainActivity : Activity() {
             ellipsize = android.text.TextUtils.TruncateAt.START
         }
         val actions = row()
+        val pins = contacts.filter { it.pinned }
+        val bar = row()
+        pins.forEach { c ->
+            bar.cell(button(c.name,mint,green,15) { dial(c.dial(s),c.name) }.apply {
+                setSingleLine()
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setOnLongClickListener { detail(c); true }
+            },48)
+        }
+        val belowFavorites = View(this)
+        val line = row()
         fun refresh() {
             display.text = digits
+            line.visibility = if (digits.isEmpty()) View.INVISIBLE else View.VISIBLE
+            belowFavorites.visibility = if (digits.isEmpty()) View.VISIBLE else View.GONE
+            bar.visibility = if (digits.isEmpty()) View.VISIBLE else View.INVISIBLE
             val label = getString(if (digits.isEmpty()) R.string.redial else R.string.call)
             actions.getChildAt(0)?.let { it.contentDescription = label; it.tooltipText = label }
         }
-        val line = row()
         if (!compact) line.addView(View(this),dp(48),dp(48))
         line.put(display,if (compact) 48 else 60,1f)
         line.put(icon(R.drawable.ic_delete,getString(R.string.backspace),gray) {
@@ -327,7 +340,11 @@ class MainActivity : Activity() {
             contentDescription = getString(R.string.backspace)
             setOnLongClickListener { digits = ""; refresh(); true }
         })
-        left.put(line)
+        left.put(FrameLayout(this).apply {
+            addView(line,FrameLayout.LayoutParams(-1,-2,Gravity.CENTER))
+            if (pins.isNotEmpty()) addView(bar,FrameLayout.LayoutParams(-1,-2,Gravity.CENTER))
+        })
+        if (!landscape && pins.isNotEmpty()) left.put(belowFavorites,0,1f)
         for (keys in listOf("123","456","789","*0#")) {
             val r = row()
             keys.forEach { k -> r.cell(button(k.toString(),surface,ink,25) {
@@ -344,19 +361,15 @@ class MainActivity : Activity() {
         },if (compact) 48 else 58)
         left.put(actions)
         refresh()
-        val pins = contacts.filter { it.pinned }
-        if (pins.isNotEmpty()) {
-            val bar = row()
-            pins.forEach { c ->
-                bar.cell(button(c.name,mint,green,15) { dial(c.dial(s),c.name) }.apply {
-                    setSingleLine()
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    setOnLongClickListener { detail(c); true }
-                },48)
-            }
-            left.put(bar)
-        }
     }
+
+    private fun LinearLayout.favoriteStar(selected: Boolean) = ImageView(context).apply {
+        setImageResource(R.drawable.ic_starred)
+        setColorFilter(getColor(R.color.warning))
+        contentDescription = getString(R.string.favorite)
+        visibility = if (selected) View.VISIBLE else View.GONE
+        setPadding(0,0,dp(4),0)
+    }.also { addView(it,dp(20),dp(16)) }
 
     private fun directory() {
         val header = row()
@@ -371,7 +384,11 @@ class MainActivity : Activity() {
             group.forEach { c ->
                 val line = row()
                 line.put(column().apply {
-                    put(single(if (c.pinned) "★  ${c.name}" else c.name,18,ink,true))
+                    gravity = Gravity.CENTER_VERTICAL
+                    put(row().apply {
+                        if (c.pinned) favoriteStar(true)
+                        put(single(c.name,18,ink,true),0,1f)
+                    })
                     put(text(c.number,15,gray))
                     setOnClickListener { detail(c) }
                 },68,1f)
@@ -483,7 +500,7 @@ class MainActivity : Activity() {
         }
     }
     private fun EditText.value() = text.toString().trim()
-    private fun option(image: Int, name: String, summary: String, click: () -> Unit) {
+    private fun option(image: Int, name: String, click: () -> Unit) {
         val item = row().apply {
             background = RippleDrawable(ColorStateList.valueOf(0x20007063),shape(surface),null)
             setPadding(dp(12),dp(14),dp(10),dp(14))
@@ -491,60 +508,20 @@ class MainActivity : Activity() {
         }
         fun glyph(id: Int) = ImageView(this).apply { setImageResource(id); setColorFilter(green) }
         item.addView(glyph(image),dp(34),dp(26))
-        item.put(column().apply {
-            setPadding(dp(12),0,dp(4),0)
-            put(text(name,17,ink,true),28)
-            put(text(summary,14,gray))
-        },0,1f)
+        item.put(text(name,17,ink,true).apply { setPadding(dp(12),0,dp(4),0) },30,1f)
         item.addView(glyph(R.drawable.ic_next),dp(22),dp(22))
         page.put(View(this),10)
         page.put(item)
     }
     private fun settings() {
-        val s = store.read()
         statusHeader(getString(R.string.settings))
-        option(R.drawable.ic_server,getString(R.string.sip_server),if (s.host.isBlank()) getString(R.string.unset) else "${s.serverLabel}  ·  ${s.user}") { configure(true) }
-        option(R.drawable.ic_dialpad,getString(R.string.rules),getString(R.string.rule_summary,
-            s.local.ifEmpty { getString(R.string.direct) },s.externalLine.ifEmpty { getString(R.string.direct) },
-            s.cityPrefix.ifEmpty { getString(R.string.direct) })) { configure(false) }
-        option(R.drawable.ic_permissions,getString(R.string.permission_check),getString(R.string.permission_summary)) {
-            permissionCheck.show()
-        }
-        val retention = if (history.hours == 0) getString(R.string.no_limit) else getString(R.string.hours,history.hours)
-        val size = if (history.maxMB == 0) getString(R.string.no_size) else "${history.maxMB} MB"
-        option(R.drawable.ic_record,getString(R.string.auto_record),(if (history.automatic) getString(R.string.enabled) else getString(R.string.disabled)) + " · $retention · $size") {
-            recordingOptions()
-        }
-        val overlayStatus = when {
-            !overlay.enabled -> getString(R.string.disabled)
-            !overlay.allowed -> getString(R.string.waiting_permission)
-            else -> getString(R.string.overlay_enabled)
-        }
-        option(R.drawable.ic_overlay,getString(R.string.overlay),overlayStatus) {
-            if (overlay.enabled && overlay.allowed) {
-                overlay.enabled = false
-                show(3)
-            } else if (overlay.allowed) {
-                overlay.enabled = true
-                show(3)
-            } else {
-                AlertDialog.Builder(this).setTitle(getString(R.string.overlay_question))
-                    .setMessage(getString(R.string.overlay_help))
-                    .setNegativeButton(getString(R.string.cancel)) { _,_ -> overlay.enabled = false; show(3) }
-                    .setPositiveButton(getString(R.string.grant)) { _,_ ->
-                        overlay.enabled = true
-                        val intent = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            "package:$packageName".toUri())
-                        runCatching { startActivity(intent) }.onFailure {
-                            overlay.enabled = false
-                            toast(getString(R.string.grant_overlay))
-                        }
-                    }.show()
-            }
-        }
-        val version = packageManager.getPackageInfo(packageName,0).versionName
-        option(R.drawable.ic_update,getString(R.string.check_updates),getString(R.string.manual_only)) { updates.check() }
-        option(R.drawable.ic_info,getString(R.string.about),"PlainSIP  ·  $version") {
+        option(R.drawable.ic_server,getString(R.string.sip_server)) { configure(true) }
+        option(R.drawable.ic_dialpad,getString(R.string.rules)) { configure(false) }
+        option(R.drawable.ic_permissions,getString(R.string.permission_check)) { permissionCheck.show() }
+        option(R.drawable.ic_record,getString(R.string.auto_record)) { recordingOptions() }
+        option(R.drawable.ic_update,getString(R.string.check_updates)) { updates.check() }
+        option(R.drawable.ic_info,getString(R.string.about)) {
+            val version = packageManager.getPackageInfo(packageName,0).versionName
             AlertDialog.Builder(this).setTitle("PlainSIP  $version").setIcon(R.drawable.phone)
                 .setNeutralButton(R.string.source) { _,_ ->
                     val link = "https://github.com/mfreceiver/PlainSIP".toUri()
@@ -814,7 +791,8 @@ class MainActivity : Activity() {
         page.put(text(getString(R.string.history),28,ink,true),60)
         val entries = history.entries()
         if (entries.isEmpty()) emptyState(R.drawable.ic_history,R.string.history_empty_title,R.string.empty_history)
-        val format = java.text.SimpleDateFormat("MM/dd  HH:mm",java.util.Locale.getDefault())
+        val stacked = resources.configuration.fontScale >= 1.3f || resources.configuration.screenWidthDp < 350
+        val format = java.text.SimpleDateFormat(if (stacked) "MM/dd\nHH:mm" else "MM/dd  HH:mm",java.util.Locale.getDefault())
         var collapse: (() -> Unit)? = null
         for (entry in entries) {
             var e = entry
@@ -841,51 +819,32 @@ class MainActivity : Activity() {
             },dp(30),dp(22))
             val info = column()
             val headline = row()
-            val star = ImageView(this).apply {
-                setImageResource(R.drawable.ic_starred)
-                setColorFilter(getColor(R.color.warning))
-                contentDescription = getString(R.string.favorite)
-                visibility = if (e.favorite) View.VISIBLE else View.GONE
-                setPadding(0,0,dp(4),0)
-            }
-            headline.addView(star,dp(20),dp(16))
+            val star = headline.favoriteStar(e.favorite)
             headline.put(single(title,16,ink,true),26,1f)
-            val date = text(format.format(java.util.Date(e.time)),12,gray)
-            val stacked = resources.configuration.fontScale >= 1.3f || resources.configuration.screenWidthDp < 350
-            if (!stacked) headline.put(date,26)
             info.put(headline)
             val second = row()
             second.put(text(status,13,color),24)
+            if (recorded) second.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_record)
+                setColorFilter(green)
+                contentDescription = getString(R.string.recorded)
+                setPadding(dp(5),0,0,0)
+            },dp(21),dp(16))
             val preview = single(e.note,13,gray).apply { setPadding(dp(8),0,0,0) }
             second.put(preview,24,1f)
             info.put(second)
-            if (stacked) info.put(date)
             line.put(info,0,1f)
-            val callback = icon(R.drawable.ic_call,getString(R.string.call_back,e.number),green) {
-                dial(e.number,title)
+            val date = text(format.format(java.util.Date(e.time)),13,gray).apply {
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                setPadding(dp(8),0,0,0)
             }
+            line.put(date)
             card.put(line)
-            val playback = if (recorded) {
-                val tag = text("",12,green,true).apply {
-                    setPadding(dp(6),0,dp(6),0)
-                    background = shape(mint,9)
-                }
-                val hit = FrameLayout(this)
-                hit.addView(tag,FrameLayout.LayoutParams(-2,dp(26),Gravity.CENTER))
-                hit.setOnClickListener { play(e,tag) }
-                hit.minimumWidth = dp(48)
-                hit.setPadding(dp(6),0,0,0)
-                playTag(tag,false)
-                line.put(hit,50)
-                hit
-            } else null
-            line.put(callback,48)
             card.setOnClickListener {
                 val wasOpen = expandedEntry == e.id
                 collapse?.invoke()
                 if (wasOpen) return@setOnClickListener
                 expandedEntry = e.id
-                callback.visibility = View.GONE
                 date.visibility = View.GONE
                 star.visibility = View.GONE
                 preview.text = ""
@@ -893,17 +852,13 @@ class MainActivity : Activity() {
                 val actions = row()
                 headline.put(actions,48)
                 card.put(form)
-                if (playback != null) line.removeView(playback)
-                val note = entryNote(form,e,playback)
+                val note = entryNote(form,e,title,recorded)
+                form.post { form.requestRectangleOnScreen(android.graphics.Rect(0,0,form.width,form.height)) }
                 collapse = {
                     if (note.hasFocus()) window.insetsController?.hide(WindowInsets.Type.ime())
-                    if (playback != null) {
-                        (playback.parent as LinearLayout).removeView(playback)
-                        line.addView(playback,line.indexOfChild(callback))
-                    }
+                    stopPlayer()
                     card.removeView(form)
                     headline.removeView(actions)
-                    callback.visibility = View.VISIBLE
                     date.visibility = View.VISIBLE
                     star.visibility = if (e.favorite) View.VISIBLE else View.GONE
                     preview.text = e.note
@@ -934,12 +889,9 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun entryNote(form: LinearLayout, e: Entry, playback: FrameLayout?): EditText {
+    private fun entryNote(form: LinearLayout, e: Entry, title: String, recorded: Boolean): EditText {
         val date = java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm",java.util.Locale.getDefault()).format(java.util.Date(e.time))
-        val metadata = row()
-        metadata.put(text("$date  ·  ${e.number}",14,gray),0,1f)
-        if (playback != null) metadata.put(playback,48)
-        form.put(metadata)
+        form.put(text("$date  ·  ${e.number}",14,gray))
         val line = row()
         val label = getString(R.string.note)
         line.put(text(label,14,gray).apply { setPadding(0,0,dp(8),0) },48)
@@ -953,7 +905,14 @@ class MainActivity : Activity() {
         }
         line.put(note,48,1f)
         form.put(line)
-        if (playback != null) {
+        val controls = row()
+        controls.cell(button(getString(R.string.call),mint,green,14) { dial(e.number,title) }.apply {
+            actionIcon(R.drawable.ic_call)
+            contentDescription = getString(R.string.call_back,e.number)
+        },48)
+        form.put(controls)
+        if (recorded) {
+            controls.cell(button("",mint,green,14) { play(e,it) }.also { playTag(it,false) },48)
             val buttons = row()
             buttons.cell(button(getString(R.string.share),mint,green,14) {
                 stopPlayer()
@@ -968,15 +927,17 @@ class MainActivity : Activity() {
         return note
     }
 
-    private fun playTag(tag: TextView, active: Boolean) {
-        val graphic = getDrawable(if (active) R.drawable.ic_stop else R.drawable.ic_play)!!.mutate()
+    private fun TextView.actionIcon(image: Int) {
+        val graphic = getDrawable(image)!!.mutate()
         graphic.setTint(green)
         graphic.setBounds(0,0,dp(15),dp(15))
-        tag.setCompoundDrawables(graphic,null,null,null)
-        tag.compoundDrawablePadding = dp(3)
-        tag.text = if (resources.configuration.screenWidthDp < 400 || resources.configuration.fontScale > 1.15f) ""
-            else getString(if (active) R.string.playing else R.string.recorded)
-        (tag.parent as View).contentDescription = if (active) getString(R.string.stop_play) else getString(R.string.play)
+        setCompoundDrawables(graphic,null,null,null)
+        compoundDrawablePadding = dp(3)
+    }
+
+    private fun playTag(tag: TextView, active: Boolean) {
+        tag.actionIcon(if (active) R.drawable.ic_stop else R.drawable.ic_play)
+        tag.text = getString(if (active) R.string.stop_play else R.string.play)
     }
 
     private fun remove(e: Entry, audioOnly: Boolean) {

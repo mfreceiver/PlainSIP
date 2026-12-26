@@ -1,14 +1,28 @@
-# 0.8.0-dev · 未发布 / Unreleased
+# v0.8.0
+
+Android 15+ · ARM64
 
 - 简化设置列表和关于弹窗，手动检查更新移至「设置 → 关于」。授予系统悬浮窗权限后，通话退到后台自动显示计时窗。
-- 收藏联系人显示在数字键上方，输入时隐藏。空号码时隐藏删除键。
+- 通讯录改为紧凑卡片，本机号码和服务器名称移至注册状态下方。收藏联系人显示在数字键上方，输入时隐藏。空号码时隐藏删除键。
 - 记录时间靠右居中，录音图标紧邻时长。展开记录后可回拨或播放。空拨号盘点拨号键回填上次号码，再点拨出。
 - 保留一键免提，新增音频设备选择和蓝牙连接授权。
 - 跟随系统深色模式，适配小屏、横屏和大字体。组件可从内置图标和本机图片中选择。
 - 录音支持拖动、前后跳 10 秒、暂停和倍速。新增权限用途说明与注册诊断。
+
+- Contacts use compact cards. The dial pad shows your account and server below the registration status.
 - Settings use single-line labels. Check for updates under Settings → About. The call timer follows system overlay permission. Dial pad favorites disappear while typing.
 - Expand a history entry to play a recording or call back, or recall the last number on an empty dial pad. Choose call audio devices and customize widget icons.
 - System dark mode, adaptive layouts, recording seek and speed controls, permission explanations and SIP diagnostics.
+
+### Source and notices / 对应源码与声明
+
+[PlainSIP source](https://github.com/mfreceiver/PlainSIP/tree/v0.8.0) · [Linphone Minimal SDK 5.5.52](https://gitlab.linphone.org/BC/public/linphone-sdk/-/tree/5.5.52) · [Build instructions and licenses](https://github.com/mfreceiver/PlainSIP/blob/v0.8.0/THIRD_PARTY.md) · [Notices and dependencies](https://github.com/mfreceiver/PlainSIP/tree/v0.8.0/licenses/5.5.52)
+
+获取完整 SDK 源码及子模块 / Fetch SDK sources including submodules
+
+```sh
+git clone --branch 5.5.52 --recurse-submodules https://gitlab.linphone.org/BC/public/linphone-sdk.git
+```
 
 # v0.7.0
 

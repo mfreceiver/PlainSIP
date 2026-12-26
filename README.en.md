@@ -1,6 +1,6 @@
 # PlainSIP
 
-[简体中文](README.md) · [Download v0.7.0](https://github.com/mfreceiver/PlainSIP/releases/tag/v0.7.0) · [Privacy](PRIVACY.md) · [Changes](CHANGELOG.md)
+[简体中文](README.md) · [Download v0.8.0](https://github.com/mfreceiver/PlainSIP/releases/tag/v0.8.0) · [Privacy](PRIVACY.md) · [Changes](CHANGELOG.md)
 
 A small SIP phone for a single PBX account on a trusted network. It registers in the foreground for outgoing calls and manual pickup. It declines incoming calls. Requires Android 15+. Public APKs support ARM64 only. Package `cn.vectory.plainsip` has separate storage from earlier development packages.
 
@@ -16,7 +16,7 @@ A small SIP phone for a single PBX account on a trusted network. It registers in
 
 On first launch, PlainSIP requests microphone and notification access, plus local network permission on Android 17+. Review access under Settings → Permission check. Only tapping Settings → About → Check for updates contacts GitHub for updates. Both the installed and latest stable versions are shown. ARM64 users can download updates. The app checks SHA-256, package, version and signer before asking to open the system installer.
 
-## Development version 0.8.0-dev
+## What’s new in v0.8.0
 
 - An icon beside the duration indicates a recording. Expand a history entry to play it or call back the original number. On an empty dial pad, tap Call once to recall the latest number and again to dial.
 - Use the headset button to choose a call audio device. Speaker remains a separate toggle. Bluetooth access is optional. Tap a failed registration badge for troubleshooting. See Permission check for access details.

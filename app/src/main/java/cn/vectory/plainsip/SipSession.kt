@@ -344,22 +344,25 @@ class SipSession(private val context: Context, val changed: (Registration,String
             RegistrationState.Ok -> {
                 if (!testing) {
                     val now = SystemClock.elapsedRealtime()
+                    val started = attemptStarted
+                    attemptStarted = 0L
                     val wasConnected = metrics.connectedAt != null
                     val hadPriorConnection = metrics.connectedWallTime != null || metrics.reconnectCount > 0 || everConnected
                     cancelRetry(true)
                     metrics = metrics.copy(connectedAt = metrics.connectedAt ?: now,
                         connectedWallTime = metrics.connectedWallTime ?: System.currentTimeMillis(),
-                        lastLatencyMs = (now - attemptStarted).coerceAtLeast(0),
+                        lastLatencyMs = if (started > 0L) (now - started).coerceAtLeast(0) else metrics.lastLatencyMs,
                         reconnectCount = metrics.reconnectCount + if (!wasConnected && hadPriorConnection) 1 else 0)
                     everConnected = true
                 }
                 update(Registration.READY)
             }
             RegistrationState.Progress, RegistrationState.Refreshing -> {
-                if (this.state != Registration.WAITING) attemptStarted = SystemClock.elapsedRealtime()
+                if (attemptStarted == 0L) attemptStarted = SystemClock.elapsedRealtime()
                 update(Registration.WAITING)
             }
             RegistrationState.Failed -> {
+                attemptStarted = 0L
                 retryAfter = account.errorInfo.retryAfter.toLong().coerceAtLeast(0) * 1000L
                 failed(account.errorInfo.protocolCode)
             }
@@ -411,6 +414,7 @@ class SipSession(private val context: Context, val changed: (Registration,String
 
     private fun stopCore() {
         handler.removeCallbacks(timeout)
+        attemptStarted = 0L
         current = null
         active = null
         val core = engine

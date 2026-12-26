@@ -59,7 +59,7 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
             }
             return super.onGenericMotionEvent(event)
         }
-    }.apply { isFillViewport = true; clipToPadding = false }
+    }.apply { isFillViewport = true; isVerticalScrollBarEnabled = false; clipToPadding = false }
     private val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(18), dp(16), 0) }
     private val subtitle = label(13f)
     private val registrationPill = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -79,7 +79,7 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
     }.apply { isVerticalScrollBarEnabled = false; clipToPadding = false; addView(sheet) }
     private val display = label(28f)
     private val searchContent = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(18), dp(16), 0) }
-    private val searchScroll = ScrollView(context).apply { isFillViewport = true; clipToPadding = false; addView(searchContent) }
+    private val searchScroll = ScrollView(context).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; clipToPadding = false; addView(searchContent) }
     private val call = ImageView(context)
     private val delete = ImageView(context)
     private val keyViews = mutableListOf<View>()

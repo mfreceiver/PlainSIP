@@ -10,8 +10,8 @@
     <string name="declined">Declined</string>
     <string name="answered">Answered</string>
     <string name="outgoing_call">Outgoing</string>
-    <string name="incoming_notifications_off">Incoming call notifications are off. Background calls may not alert you.</string>
+    <string name="incoming_notifications_off">Incoming alerts off</string>
     <string name="full_screen_alerts">Full-screen call alerts</string>
-    <string name="perm_help_incoming">Show incoming call alerts, ringtone, and answer or decline actions.</string>
-    <string name="perm_help_full_screen">Show incoming call controls when the screen is locked.</string>
+    <string name="perm_help_incoming">Incoming alerts and actions</string>
+    <string name="perm_help_full_screen">Full-screen UI when locked</string>
 </resources>

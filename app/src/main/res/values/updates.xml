@@ -2,16 +2,16 @@
     <string name="check_updates">Check for updates</string>
     <string name="checking">Checking GitHub…</string>
     <string name="current_version">No newer stable version</string>
-    <string name="update_failed">Could not check, download or verify the update. Nothing was installed.</string>
+    <string name="update_failed">Update failed; nothing installed.</string>
     <string name="download">Download APK</string>
     <string name="downloading">Downloading and verifying…</string>
     <string name="verified">APK verified. Open the system installer?</string>
     <string name="install">Install</string>
-    <string name="allow_install">Allow installs from PlainSIP in system settings, then return and tap Install.</string>
+    <string name="allow_install">Allow installs, then tap Install.</string>
     <string name="download_progress">%1$.1f MB / %2$.1f MB</string>
-    <string name="update_network_error">Could not reach the update service. Check your connection and try again.</string>
-    <string name="update_metadata_error">The release information is invalid. Try again later.</string>
-    <string name="update_download_error">The update could not be downloaded. Check your connection or try again later if the server is limiting requests.</string>
-    <string name="update_integrity_error">The update could not be verified. It was not installed; try again later.</string>
-    <string name="update_installer_error">Could not open installation settings or the installer. Check your system settings and try again.</string>
+    <string name="update_network_error">Cannot reach update service.</string>
+    <string name="update_metadata_error">Invalid release metadata.</string>
+    <string name="update_download_error">Download failed. Try again later.</string>
+    <string name="update_integrity_error">Verification failed; nothing installed.</string>
+    <string name="update_installer_error">Cannot open installer.</string>
 </resources>

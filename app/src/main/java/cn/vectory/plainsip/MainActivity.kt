@@ -56,7 +56,6 @@ class MainActivity : Activity() {
     private var callsState = CallsState()
     private var registrationSnapshot = RegistrationSnapshot(Registration.IDLE)
     private var safeBottom = 0
-    private var contactsFab: View? = null
     private var screenPage: View? = null
     private var callsBack: android.window.OnBackInvokedCallback? = null
     private val connectionDialog by lazy {
@@ -282,7 +281,7 @@ class MainActivity : Activity() {
         when (tab) {
             1 -> callsTab?.setBottomInset(safeBottom + dp(78))
             0, 2 -> screenPage?.let { page ->
-                page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, safeBottom + dp(if (tab == 0) 152 else 82))
+                page.setPadding(page.paddingLeft, page.paddingTop, page.paddingRight, safeBottom + dp(82))
             }
         }
     }
@@ -301,7 +300,12 @@ class MainActivity : Activity() {
             setImageResource(R.drawable.ic_dialpad)
             scaleType = ImageView.ScaleType.CENTER
             background = LiquidGlass.ripple(this@MainActivity, GlassRole.FLOATING, 23f)
-            setOnClickListener { callsTab?.setCollapsed(!callsState.collapsed) }
+            setOnClickListener {
+                when (tab) {
+                    0 -> edit(null)
+                    1 -> callsTab?.setCollapsed(!callsState.collapsed)
+                }
+            }
         }
         bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -323,7 +327,6 @@ class MainActivity : Activity() {
             safeBottom = bars.bottom
             root.setPadding(side + bars.left, bars.top, side + bars.right, root.paddingBottom)
             (bottomBar.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = safeBottom + dp(12) }.also { bottomBar.layoutParams = it }
-            contactsFab?.let { fab -> (fab.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = safeBottom + dp(82); rightMargin = side + bars.right }.also { fab.layoutParams = it } }
             applyBottomClearance()
         }
         applyInsets(windowManager.currentWindowMetrics.windowInsets)
@@ -416,8 +419,18 @@ class MainActivity : Activity() {
         if (!SipRuntime.answer(id)) toast(getString(R.string.answer_failed))
     }
     private fun updateDialpadToggle() {
-        dialpadToggle.setColorFilter(if (callsState.collapsed) ink else green)
-        dialpadToggle.contentDescription = getString(if (callsState.collapsed) R.string.dialpad_expand else R.string.dialpad_collapse)
+        when (tab) {
+            0 -> {
+                dialpadToggle.setImageResource(R.drawable.ic_plus)
+                dialpadToggle.setColorFilter(green)
+                dialpadToggle.contentDescription = getString(R.string.add_contact)
+            }
+            else -> {
+                dialpadToggle.setImageResource(R.drawable.ic_dialpad)
+                dialpadToggle.setColorFilter(if (callsState.collapsed) ink else green)
+                dialpadToggle.contentDescription = getString(if (callsState.collapsed) R.string.dialpad_expand else R.string.dialpad_collapse)
+            }
+        }
         dialpadToggle.tooltipText = dialpadToggle.contentDescription
     }
 
@@ -429,8 +442,6 @@ class MainActivity : Activity() {
         callsTab?.dispose()
         callsTab = null
         screenPage = null
-        contactsFab?.let { scene.unbindBackdrop(it); scene.overlays.removeView(it) }
-        contactsFab = null
         root.enabledForTabs = true
         historyDialog?.dismiss()
         tab = index.coerceIn(0, 2)
@@ -439,10 +450,11 @@ class MainActivity : Activity() {
         badge = null
         root.setBackgroundColor(Color.TRANSPARENT)
         bottomBar.visibility = if (!hasCall) View.VISIBLE else View.GONE
-        dialpadToggle.visibility = if (tab == 1) View.VISIBLE else View.INVISIBLE
-        dialpadToggle.isEnabled = tab == 1
-        dialpadToggle.isClickable = tab == 1
-        dialpadToggle.isFocusable = tab == 1
+        val showSideButton = tab == 0 || tab == 1
+        dialpadToggle.visibility = if (showSideButton) View.VISIBLE else View.INVISIBLE
+        dialpadToggle.isEnabled = showSideButton
+        dialpadToggle.isClickable = showSideButton
+        dialpadToggle.isFocusable = showSideButton
         updateDialpadToggle()
         navigation.select(tab, true)
         scene.setAmbientActive(foreground)
@@ -467,9 +479,9 @@ class MainActivity : Activity() {
                 if (callsTab?.onBack() != true) { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callsBack!!); callsBack = null; onBackPressedDispatcherFallback() }
             }.also { onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, it) }
         } else {
-            page = column().apply { setPadding(dp(4), dp(if (landscape) 2 else 12), dp(4), safeBottom + dp(if (tab == 0) 152 else 82)) }
+            page = column().apply { setPadding(dp(4), dp(if (landscape) 2 else 12), dp(4), safeBottom + dp(82)) }
             screenPage = page
-            root.put(ScrollView(this).apply { isFillViewport = true; addView(page) }, 0, 1f)
+            root.put(ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; addView(page) }, 0, 1f)
             if (tab == 0) directory() else settings()
         }
         applyBottomClearance()
@@ -558,49 +570,49 @@ class MainActivity : Activity() {
 
     private fun cardBackground() = LiquidGlass.ripple(this, GlassRole.CARD, 22f)
 
+    private fun categoryTag(category: Category): TextView {
+        val tint = when (category) {
+            Category.DIRECT -> green
+            Category.INTERNAL -> getColor(R.color.internal_tag)
+            Category.EXTERNAL -> getColor(R.color.interrupted)
+            Category.CITY -> getColor(R.color.warning)
+        }
+        return text(getString(category.label),12,tint,true).apply {
+            gravity = Gravity.CENTER
+            background = shape((tint and 0xffffff) or 0x18000000,6)
+            setPadding(dp(7),dp(1),dp(7),dp(1))
+        }
+    }
+
     private fun directory() {
         val header = row()
         header.put(text(getString(R.string.contacts),26,ink,true),56,1f)
-        val fab = icon(R.drawable.ic_plus,getString(R.string.add_contact)) { edit(null) }.apply {
-            background = LiquidGlass.ripple(this@MainActivity, GlassRole.FLOATING, 28f)
-        }
-        contactsFab = fab
-        scene.overlays.addView(fab, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply {
-            bottomMargin = safeBottom + dp(82); rightMargin = dp(16)
-        })
-        scene.bindBackdrop(fab, 28f)
         page.put(header)
         if (contacts.isEmpty()) emptyState(R.drawable.ic_contacts,R.string.empty_contacts,R.string.contact_help)
         val sorted = contacts.sortedForDisplay()
         sorted.forEach { c ->
             val line = row().apply {
                 background = cardBackground()
-                setPadding(dp(12),0,dp(6),0)
+                setPadding(dp(16),dp(10),dp(8),dp(10))
                 setOnClickListener { detail(c) }
             }
             line.put(column().apply {
                 gravity = Gravity.CENTER_VERTICAL
                 put(row().apply {
                     if (c.pinned) favoriteStar(true)
-                    put(single(c.name,18,ink,true),0,1f)
+                    put(single(c.name,16,ink,true),0,1f)
                 })
-                val tint = when (c.category) {
-                    Category.DIRECT -> green
-                    Category.INTERNAL -> getColor(R.color.internal_tag)
-                    Category.EXTERNAL -> getColor(R.color.interrupted)
-                    Category.CITY -> getColor(R.color.warning)
+                val sub = row().apply {
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    addView(categoryTag(c.category),LinearLayout.LayoutParams(-2,-2))
+                    put(single(c.number,14,gray).apply { setPadding(dp(8),0,0,0) },0,1f)
                 }
-                put(row().apply {
-                    put(text(getString(c.category.label),12,tint,true).apply {
-                        background = shape((tint and 0xffffff) or 0x18000000,6)
-                        setPadding(dp(6),0,dp(6),0)
-                    },20)
-                    put(single(c.number,15,gray).apply { setPadding(dp(8),0,0,0) },0,1f)
-                })
-            },58,1f)
+                put(sub)
+                (sub.layoutParams as LinearLayout.LayoutParams).topMargin = dp(4)
+            },0,1f)
             line.put(icon(R.drawable.ic_call,getString(R.string.call_name,c.name)) { dial(c.dial(store.read()),c.name) })
             page.put(line)
-            (line.layoutParams as LinearLayout.LayoutParams).topMargin = dp(5)
+            (line.layoutParams as LinearLayout.LayoutParams).topMargin = dp(8)
         }
     }
     private fun emptyState(image: Int, title: Int, help: Int) {
@@ -624,9 +636,11 @@ class MainActivity : Activity() {
 
     private fun detail(c: Contact) {
         val content = column().apply {
-            setPadding(dp(22),dp(12),dp(22),dp(24))
-            put(text("${getString(c.category.label)} · ${c.number}",16,gray).apply {
-                gravity = Gravity.CENTER
+            setPadding(dp(24),dp(8),dp(24),dp(24))
+            put(row().apply {
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                addView(categoryTag(c.category),LinearLayout.LayoutParams(-2,-2))
+                put(text(c.number,16,gray).apply { setPadding(dp(8),0,0,0) },0,1f)
             })
         }
         val actions = row().apply {
@@ -666,7 +680,25 @@ class MainActivity : Activity() {
         }
     }
     private fun edit(c: Contact?) {
+        var pinned = c?.pinned == true
         val form = column().apply { setPadding(dp(22),dp(12),dp(22),0) }
+        if (c != null) {
+            val header = row()
+            header.put(text(getString(R.string.edit_contact),20,ink,true),48,1f)
+            fun pinIcon(v: ImageButton) {
+                v.setImageResource(if (pinned) R.drawable.ic_starred else R.drawable.ic_star)
+                v.setColorFilter(if (pinned) getColor(R.color.warning) else gray)
+                v.isSelected = pinned
+                v.contentDescription = getString(if (pinned) R.string.unfavorite else R.string.pin)
+                v.tooltipText = v.contentDescription
+            }
+            header.put(icon(R.drawable.ic_star,getString(R.string.pin)) {
+                pinned = !pinned
+                pinIcon(it)
+            }.also { pinIcon(it) })
+            form.put(header)
+            form.put(View(this),6)
+        }
         val categories = RadioGroup(this).apply {
             orientation = LinearLayout.HORIZONTAL
             contentDescription = getString(R.string.category)
@@ -707,7 +739,7 @@ class MainActivity : Activity() {
         fun refreshDraft() {
             val kind = selectedCategory()
             help.text = getString(if (kind == Category.DIRECT) R.string.direct_help else R.string.prefix_help)
-            val draft = Contact(name.value(),kind,number.value(),c?.pinned == true,c?.id ?: "")
+            val draft = Contact(name.value(),kind,number.value(),pinned,c?.id ?: "")
             preview.text = getString(R.string.dial_preview,draft.dial(store.read()))
         }
         val watcher = object: android.text.TextWatcher {
@@ -719,14 +751,10 @@ class MainActivity : Activity() {
         number.addTextChangedListener(watcher)
         categories.setOnCheckedChangeListener { _,_ -> name.error = null; number.error = null; refreshDraft() }
         refreshDraft()
-        val pin = CheckBox(this).apply {
-            text = getString(R.string.pin)
-            isChecked = c?.pinned == true
-        }
-        form.put(pin,52)
-        val builder = AlertDialog.Builder(this).setTitle(if (c == null) getString(R.string.add_contact) else getString(R.string.edit_contact))
+        val builder = AlertDialog.Builder(this)
             .setView(ScrollView(this).apply { addView(form) })
             .setNegativeButton(getString(R.string.cancel),null).setPositiveButton(getString(R.string.save),null)
+        if (c == null) builder.setTitle(getString(R.string.add_contact))
         if (c != null) builder.setNeutralButton(getString(R.string.delete),null)
         val dialog = builder.show().also { LiquidGlass.styleDialog(it) }
         if (c != null) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).apply {
@@ -747,7 +775,7 @@ class MainActivity : Activity() {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val selected = categories.indexOfChild(categories.findViewById(categories.checkedRadioButtonId)).coerceAtLeast(0)
             val item = Contact(name.value(),Category.entries[selected],number.value(),
-                pin.isChecked,c?.id ?: java.util.UUID.randomUUID().toString())
+                pinned,c?.id ?: java.util.UUID.randomUUID().toString())
             name.error = if (item.name.isEmpty()) getString(R.string.enter_name) else null
             number.error = if (!item.validNumber()) getString(R.string.invalid_number) else null
             if (item.name.isNotEmpty() && item.validNumber()) {
@@ -895,7 +923,6 @@ class MainActivity : Activity() {
             }
             form.put(View(this),8)
             form.put(result)
-            form.put(text(getString(R.string.test_help),13,gray))
         } else {
             val local = form.field(getString(R.string.internal_prefix),s.local,InputType.TYPE_CLASS_PHONE)
             val externalLine = form.field(getString(R.string.external_prefix),s.externalLine,InputType.TYPE_CLASS_PHONE)
@@ -1305,7 +1332,6 @@ class MainActivity : Activity() {
         callsBack?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }; callsBack = null
         callsTab?.dispose(); callsTab = null
         historyDialog?.dismiss(); editor?.dismiss(); stopPlayer()
-        contactsFab?.let { scene.unbindBackdrop(it); scene.overlays.removeView(it) }; contactsFab = null
         scene.unbindBackdrop(navigation); scene.unbindBackdrop(dialpadToggle)
         renderedCallId = call.id; renderedRinging = ringing
         bottomBar.visibility = View.GONE
@@ -1322,7 +1348,7 @@ class MainActivity : Activity() {
         fun center(label: String, size: Int, color: Int = Color.WHITE, bold: Boolean = false) =
             text(label,size,color,bold).apply { gravity = Gravity.CENTER }
         val content = column().apply { gravity = Gravity.CENTER_HORIZONTAL }
-        root.put(ScrollView(this).apply { isFillViewport = true; addView(content) },0,1f)
+        root.put(ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; addView(content) },0,1f)
         val account = center(call.accountLabel,14,pale)
         content.put(account,54); content.put(View(this),0,1f)
         val avatar = FrameLayout(this).apply {
@@ -1388,7 +1414,7 @@ class MainActivity : Activity() {
             (noteButton.parent as FrameLayout).addView(noteDot,FrameLayout.LayoutParams(dp(8),dp(8),Gravity.TOP or Gravity.END).apply {
                 topMargin = dp(8); marginEnd = dp(18)
             })
-            device = lower.control(R.drawable.ic_headset,R.string.audio_route) { audioDevices() }
+            device = lower.control(R.drawable.ic_speaker,R.string.audio_route) { audioDevices() }
             lower.control(R.drawable.ic_hangup,R.string.hangup,78,getColor(R.color.call_red)) { SipRuntime.hangup(call.id) }
             keypad = lower.control(R.drawable.ic_dialpad,R.string.call_keypad) {
                 if (keypadDialog != null) return@control
@@ -1441,7 +1467,7 @@ class MainActivity : Activity() {
             noteDot?.visibility = if (current.entry.note.isNotBlank()) View.VISIBLE else View.GONE
             note?.let { it.contentDescription = getString(if (current.entry.note.isNotBlank()) R.string.note_present else R.string.note); it.tooltipText = it.contentDescription; it.setColorFilter(if (current.entry.note.isNotBlank()) pale else Color.WHITE) }
             keypad?.let { it.isEnabled = current.streamsReady; it.alpha = if (it.isEnabled) 1f else 0.55f; if (!it.isEnabled) keypadDialog?.dismiss() }
-            routeChanged = { SipRuntime.phone(call.id)?.let { active -> device?.let { button -> button.setImageResource(active.outputIconRes); val route = runCatching { active.audioOutputs().firstOrNull { it.selected }?.label }.getOrNull(); toggle(button,active.speakerEnabled,listOfNotNull(getString(R.string.audio_route),route).joinToString(" · ")) } } }
+            routeChanged = { SipRuntime.phone(call.id)?.let { active -> device?.let { button -> button.setImageResource(R.drawable.ic_speaker); val route = runCatching { active.audioOutputs().firstOrNull { it.selected }?.label }.getOrNull(); toggle(button,active.speakerEnabled,listOfNotNull(getString(R.string.audio_route),route).joinToString(" · ")) } } }
             routeChanged?.invoke()
         }
         updateCallUi?.invoke(call)
@@ -1496,7 +1522,6 @@ class MainActivity : Activity() {
         connectionDialog.dismiss()
         scene.unbindBackdrop(navigation)
         scene.unbindBackdrop(dialpadToggle)
-        contactsFab?.let { scene.unbindBackdrop(it) }
         unsubscribe?.invoke()
         unsubscribe = null
         unsubscribeCall?.invoke(); unsubscribeCall = null

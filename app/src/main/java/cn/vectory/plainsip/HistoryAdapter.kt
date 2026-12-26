@@ -57,7 +57,7 @@ internal class HistoryAdapter(private val context: Context, private val scroll: 
             val date = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.time))
             val duration = entry.statusText(context)
             val hasRecording = recording.getOrPut(entry.id) { history.file(entry).length() > 44 }
-            text = listOf(entry.number, duration, date, if (hasRecording) "●" else "").filter { it.isNotBlank() }.joinToString(" · ")
+            text = listOf(duration, date, if (hasRecording) "●" else "").filter { it.isNotBlank() }.joinToString(" · ")
             if (hasRecording) contentDescription = "$text · ${context.getString(R.string.recording_present)}"
         }
         row.addView(info)

@@ -1,0 +1,109 @@
+package io.github.mfreceiver.plainsip
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import org.linphone.core.*
+
+enum class Registration(val label: String) {
+    IDLE("未注册"), WAITING("注册中…"), READY("已注册"), FAILED("注册失败"), TIMEOUT("注册超时"), OFFLINE("网络不可用")
+}
+
+/** A single in-memory SIP account shared by the foreground UI and any active call. */
+class SipSession(private val context: Context, val changed: (Registration,String) -> Unit) : CoreListenerStub() {
+    private var engine: Core? = null
+    private var current: Settings? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val timeout = Runnable { update(Registration.TIMEOUT) }
+
+    private fun update(state: Registration, detail: String = "") {
+        handler.removeCallbacks(timeout)
+        if (state == Registration.WAITING) handler.postDelayed(timeout,10000)
+        changed(state, detail)
+    }
+
+    fun connect(s: Settings, refresh: Boolean = false): Core {
+        engine?.let {
+            if (current?.sameServer(s) == true && !refresh) return it
+        }
+        close()
+        update(Registration.WAITING)
+        try {
+            val factory = Factory.instance()
+            val core = factory.createCoreWithConfig(factory.createConfigFromString(""), context.applicationContext)
+            engine = core
+            current = s
+            core.isDatabaseEnabled = false
+            core.isPushNotificationEnabled = false
+            core.isVideoCaptureEnabled = false
+            core.isVideoDisplayEnabled = false
+            core.maxCalls = 1
+            core.setTransports(factory.createTransports().apply {
+                udpPort = -1
+                tcpPort = 0
+                tlsPort = 0
+            })
+            val remote = "${s.host}:${s.port}"
+            if (s.password.isNotEmpty()) {
+                core.addAuthInfo(factory.createAuthInfo(s.user,null,s.password,null,null,s.host))
+            }
+            val params = core.createAccountParams()
+            check(params.setIdentityAddress(factory.createAddress("sip:${s.user}@$remote")!!) == 0)
+            check(params.setServerAddress(factory.createAddress("sip:$remote;transport=udp")!!) == 0)
+            params.isRegisterEnabled = true
+            params.isUnregisterAtStopEnabled = true
+            params.expires = 120
+            val account = core.createAccount(params)
+            check(core.addAccount(account) == 0)
+            core.defaultAccount = account
+            core.addListener(this)
+            check(core.start() == 0)
+            core.audioPayloadTypes.forEach { it.enable(it.mimeType in listOf("PCMU","PCMA")) }
+            return core
+        } catch (e: Exception) {
+            close()
+            update(Registration.FAILED,"请检查服务器地址和端口")
+            throw e
+        }
+    }
+
+    override fun onAccountRegistrationStateChanged(core: Core, account: Account, state: RegistrationState, message: String) {
+        if (core != engine) return
+        when (state) {
+            RegistrationState.Ok -> update(Registration.READY)
+            RegistrationState.Progress, RegistrationState.Refreshing -> update(Registration.WAITING)
+            RegistrationState.Failed -> {
+                val code = account.errorInfo.protocolCode
+                update(Registration.FAILED,when (code) {
+                    401,403,407 -> "请检查账号和密码（$code）"
+                    0,408,503 -> "请检查网络、地址和端口"
+                    else -> "SIP $code"
+                })
+            }
+            else -> update(Registration.IDLE)
+        }
+    }
+
+    override fun onNetworkReachable(core: Core, reachable: Boolean) {
+        if (core == engine && !reachable) update(Registration.OFFLINE)
+    }
+
+    override fun onCallStateChanged(core: Core, call: Call, state: Call.State, message: String) {
+        if (state == Call.State.IncomingReceived) call.decline(Reason.Busy)
+    }
+
+    fun close() {
+        val core = engine ?: return
+        engine = null
+        current = null
+        core.removeListener(this)
+        core.defaultAccount?.let { account ->
+            val params = account.params.clone()
+            params.isRegisterEnabled = false
+            account.setParams(params)
+            core.iterate()
+        }
+        core.stop()
+        update(Registration.IDLE)
+    }
+}

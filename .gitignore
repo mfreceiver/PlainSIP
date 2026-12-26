@@ -1,0 +1,17 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.jks
+.idea/
+
+*.keystore
+signing.properties
+*.p12
+*.pem
+*.apk
+*.aab
+*.wav
+*.m4a
+*.pcap*
+.env*

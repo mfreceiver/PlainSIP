@@ -1,0 +1,43 @@
+buildscript { dependencies { classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21" } }
+plugins { id 'com.android.application' version '9.4.1' }
+android {
+    namespace = 'io.github.mfreceiver.plainsip'
+    compileSdk = 36
+    def signingPath = providers.gradleProperty("releaseSigningFile")
+        .orElse(providers.environmentVariable("PLAINSIP_SIGNING_FILE")).orNull
+    if (signingPath) {
+        def props = new Properties()
+        rootProject.file(signingPath).withInputStream { props.load(it) }
+        signingConfigs {
+            sharedRelease {
+                storeFile = rootProject.file(props.getProperty("storeFile"))
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword", storePassword)
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (signingPath) signingConfig = signingConfigs.sharedRelease
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+        }
+    }
+    packaging { jniLibs { useLegacyPackaging = true }; dex { useLegacyPackaging = true } }
+    splits { abi { enable = true; reset(); include "arm64-v8a", "x86_64"; universalApk = false } }
+    defaultConfig {
+        minSdk = 28
+        targetSdk = 36
+        versionCode = 7
+        versionName = "0.6.0-dev"
+    }
+}
+dependencies {
+    testImplementation "junit:junit:4.13.2"
+    implementation "androidx.core:core:1.17.0"
+    implementation "androidx.media:media:1.8.0"
+    if (project.hasProperty('localSdkAar')) implementation files(localSdkAar)
+    else implementation 'org.linphone.minimal:linphone-sdk-android:5.5.52'
+}

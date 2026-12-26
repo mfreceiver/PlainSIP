@@ -2,7 +2,11 @@ package cn.vectory.plainsip
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -37,7 +41,7 @@ internal class GlassNavigation(context: Context, private val onSelect: (Int) -> 
                 setImageResource(icons[index])
                 contentDescription = context.getString(labels[index])
                 tooltipText = contentDescription
-                background = LiquidGlass.ripple(context, GlassRole.FLOATING, 24f)
+                background = tabRipple()
                 scaleType = android.widget.ImageView.ScaleType.CENTER
                 setOnClickListener { onSelect(index) }
             }
@@ -46,6 +50,16 @@ internal class GlassNavigation(context: Context, private val onSelect: (Int) -> 
         }
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         updateColors()
+    }
+
+    private fun tabRipple(): RippleDrawable {
+        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val rippleColor = if (dark) 0x33ffffff else 0x22006874
+        val mask = GradientDrawable().apply {
+            cornerRadius = dp(24).toFloat()
+            setColor(Color.WHITE)
+        }
+        return RippleDrawable(ColorStateList.valueOf(rippleColor), null, mask)
     }
 
     private fun updateColors() {

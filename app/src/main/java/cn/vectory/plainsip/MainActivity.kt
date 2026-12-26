@@ -553,7 +553,7 @@ class MainActivity : Activity() {
         } else {
             page = column().apply { setPadding(dp(4), dp(if (landscape) 2 else 12), dp(4), safeBottom + dp(82)) }
             screenPage = page
-            root.put(ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; addView(page) }, 0, 1f)
+            root.put(MomentumScrollView(this).apply { isFillViewport = true; addView(page) }, 0, 1f)
             if (tab == 0) directory() else settings()
         }
         applyBottomClearance()

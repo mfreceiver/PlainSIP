@@ -37,7 +37,7 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
     private fun dp(n: Int) = (n * context.resources.displayMetrics.density + .5f).toInt()
     private val frame = FrameLayout(context)
     val root: View get() = frame
-    private val scroll = object : ScrollView(context) {
+    private val scroll = object : MomentumScrollView(context) {
         override fun dispatchTouchEvent(event: MotionEvent): Boolean {
             if (!isEnabled) return false
             when (event.actionMasked) {
@@ -82,7 +82,7 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
     }.apply { isVerticalScrollBarEnabled = false; clipToPadding = false; addView(sheet) }
     private val display = label(28f)
     private val searchContent = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(18), dp(16), 0) }
-    private val searchScroll = object : ScrollView(context) {
+    private val searchScroll = object : MomentumScrollView(context) {
         override fun dispatchTouchEvent(event: MotionEvent): Boolean =
             if (!isEnabled) false else super.dispatchTouchEvent(event)
     }.apply { isFillViewport = true; isVerticalScrollBarEnabled = false; clipToPadding = false; addView(searchContent) }

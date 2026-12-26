@@ -1,5 +1,4 @@
 <resources>
-    <string name="rate">%1$s×</string>
     <string name="redial">Recall last number</string>
     <string name="call_back">Call back %1$s</string>
     <string name="audio_route">Call audio device</string>
@@ -10,10 +9,6 @@
     <string name="route_gone">Device disconnected. Choose again.</string>
     <string name="pause">Pause</string>
     <string name="resume">Resume</string>
-    <string name="skip">Forward 10 seconds</string>
-    <string name="rewind">Back 10 seconds</string>
-    <string name="speed">Playback speed %1$s</string>
-    <string name="seek">Recording position</string>
     <string name="choose_icon">Choose widget icon</string>
     <string name="icon_image">Choose image from device</string>
     <string name="icon_bad">Cannot load image. Choose another image.</string>

@@ -66,11 +66,10 @@
     <string name="favorite">Favorite</string>
     <string name="recorded">Recorded</string>
     <string name="play">Play recording</string>
-    <string name="stop_play">Stop playback</string>
     <string name="pickup">Pickup</string>
     <string name="keep">Favorite and keep recording</string>
     <string name="note">Note</string>
-    <string name="note_hint">Add a one-line note</string>
+    <string name="note_hint">Add a note</string>
     <string name="share">Share recording</string>
     <string name="share_failed">Cannot share recording</string>
     <string name="resave_password">Re-save your SIP password</string>
@@ -82,6 +81,7 @@
     <string name="speaker">Speaker</string>
     <string name="audio_failed">Cannot switch audio device</string>
     <string name="aac_failed">AAC conversion failed. Original saved for retry on next launch.</string>
+    <string name="start_recording">Start recording</string>
     <string name="record_stopped">Recording stopped</string>
     <string name="in_call">In call</string>
     <string name="record_active">● Recording · tap to stop</string>
@@ -145,4 +145,6 @@
     <string name="invalid_backup">Check the backup host and port (1–65535)</string>
     <string name="via_backup">Backup</string>
     <string name="backup_ready">Online (backup)</string>
+    <string name="call_keypad">Keypad</string>
+    <string name="tone_failed">Could not send keypad tone</string>
 </resources>

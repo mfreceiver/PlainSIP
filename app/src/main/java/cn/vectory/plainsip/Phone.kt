@@ -2,11 +2,12 @@ package cn.vectory.plainsip
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import org.linphone.core.*
 
 /** One outbound call on the foreground SIP account. */
 class Phone(private val context: android.content.Context, private val session: SipSession, private val recording: java.io.File?,
-            private val routeChanged: () -> Unit,
+            private val automatic: Boolean, private val routeChanged: () -> Unit,
             private val status: (String, Boolean) -> Unit,
             private val finished: (String, Boolean) -> Unit) : CoreListenerStub() {
     private var engine: Core? = null
@@ -15,9 +16,42 @@ class Phone(private val context: android.content.Context, private val session: S
     private val timeout = Runnable { end(context.getString(R.string.call_timeout)) }
     private var closing = false
     private var recordAttempted = false
+    private var connected = false
+    private val tones = ArrayDeque<Char>()
+    private var nextToneAt = 0L
+    private val sendNextTone = object : Runnable {
+        override fun run() {
+            val active = call
+            if (closing || active == null || active.state != Call.State.StreamsRunning) {
+                clearTones()
+                return
+            }
+            val digit = tones.removeFirstOrNull() ?: return
+            if (runCatching { active.sendDtmf(digit) }.getOrNull() != 0) {
+                clearTones()
+                android.widget.Toast.makeText(context,R.string.tone_failed,android.widget.Toast.LENGTH_SHORT).show()
+                return
+            }
+            // The SDK can silently discard overlapping RTP telephone events.
+            nextToneAt = SystemClock.uptimeMillis() + 250L
+            if (tones.isNotEmpty()) handler.postAtTime(this, nextToneAt)
+        }
+    }
+
+    private fun clearTones() {
+        handler.removeCallbacks(sendNextTone)
+        tones.clear()
+        nextToneAt = 0L
+    }
     // In SDK 5.5.52 currentParams.isRecording can stay false during local WAV capture.
     @Suppress("DEPRECATION")
     val isRecording get() = call?.isRecording == true
+    val streamsReady get() = call?.state == Call.State.StreamsRunning
+    fun startRecording(): Boolean {
+        if (recording == null || !streamsReady || closing) return false
+        call?.startRecording()
+        return isRecording
+    }
     fun stopRecording() {
         if (isRecording) call?.stopRecording()
     }
@@ -53,11 +87,13 @@ class Phone(private val context: android.content.Context, private val session: S
     override fun onCallStateChanged(core: Core, call: Call, state: Call.State, message: String) {
         if (call.dir != Call.Dir.Outgoing || (this.call != null && this.call != call)) return
         if (closing) return
+        if (state != Call.State.StreamsRunning) clearTones()
         when (state) {
             Call.State.OutgoingRinging -> status(context.getString(R.string.ringing), false)
             Call.State.Connected, Call.State.StreamsRunning -> {
                 handler.removeCallbacks(timeout)
-                if (state == Call.State.StreamsRunning && recording != null && !recordAttempted) {
+                connected = true
+                if (state == Call.State.StreamsRunning && automatic && recording != null && !recordAttempted) {
                     recordAttempted = true
                     call.startRecording()
                 }
@@ -65,7 +101,7 @@ class Phone(private val context: android.content.Context, private val session: S
             }
             Call.State.Error -> end(context.getString(R.string.call_failed,call.errorInfo.protocolCode,call.reason))
             Call.State.End -> end(context.getString(R.string.ended))
-            else -> Unit
+            else -> if (connected) status(context.getString(R.string.in_call), true)
         }
     }
 
@@ -73,7 +109,12 @@ class Phone(private val context: android.content.Context, private val session: S
         if (!closing && core == engine) routeChanged()
     }
 
-    fun mute(on: Boolean) { call?.microphoneMuted = on }
+    fun mute(on: Boolean): Boolean {
+        val active = call ?: return false
+        if (closing) return false
+        active.microphoneMuted = on
+        return active.microphoneMuted == on
+    }
     data class Output(val id: String, val label: String, val selected: Boolean)
 
     private fun outputs(): List<AudioDevice> {
@@ -106,12 +147,15 @@ class Phone(private val context: android.content.Context, private val session: S
         }
     }
 
-    fun speakerEnabled() = call?.outputAudioDevice?.type == AudioDevice.Type.Speaker
+    val speakerEnabled get() = call?.outputAudioDevice?.type == AudioDevice.Type.Speaker
 
-    fun toggleSpeaker(): Boolean {
-        val type = if (speakerEnabled()) AudioDevice.Type.Earpiece else AudioDevice.Type.Speaker
-        val device = outputs().find { it.type == type } ?: return false
-        return selectOutput(device.id)
+    fun sendDtmf(digit: Char): Boolean {
+        val active = call ?: return false
+        if (closing || active.state != Call.State.StreamsRunning || digit !in "0123456789*#") return false
+        if (tones.size >= 32) return false
+        tones.addLast(digit)
+        if (tones.size == 1) handler.postAtTime(sendNextTone, maxOf(SystemClock.uptimeMillis(), nextToneAt))
+        return true
     }
 
     fun refreshDevices() { engine?.reloadSoundDevices() }
@@ -133,8 +177,9 @@ class Phone(private val context: android.content.Context, private val session: S
     fun end(reason: String? = null) {
         if (closing) return
         closing = true
+        clearTones()
         session.cancelPendingCall()
-        if (call?.state == Call.State.StreamsRunning) stopRecording()
+        stopRecording()
         handler.removeCallbacks(timeout)
         // Never stop the native core from inside a call-state callback.
         handler.post {

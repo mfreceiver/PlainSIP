@@ -21,14 +21,18 @@
         </provider>
         <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone" android:stopWithTask="true"/>
         <provider android:name=".RecordingProvider" android:authorities="${applicationId}.recordings" android:exported="false" android:grantUriPermissions="true"/>
-        <activity android:name=".Launcher" android:exported="true" android:noHistory="true">
+        <!-- Portrait is intentional on phones. Keep adaptive layouts for windows that override it. -->
+        <activity android:screenOrientation="portrait" tools:ignore="LockedOrientationActivity,DiscouragedApi"
+            android:name=".Launcher" android:exported="true" android:noHistory="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <activity android:name=".MainActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|fontScale" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"/>
-        <activity android:name=".WidgetSetup" android:exported="true" android:excludeFromRecents="true">
+        <activity android:screenOrientation="portrait" tools:ignore="LockedOrientationActivity,DiscouragedApi"
+            android:name=".MainActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|fontScale" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"/>
+        <activity android:screenOrientation="portrait" tools:ignore="LockedOrientationActivity,DiscouragedApi"
+            android:name=".WidgetSetup" android:exported="true" android:excludeFromRecents="true">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
         </activity>
         <receiver android:name=".PickupWidget" android:exported="false" android:label="@string/shortcut">

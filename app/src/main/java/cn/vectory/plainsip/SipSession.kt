@@ -62,7 +62,7 @@ class SipSession(private val context: Context, val changed: (Registration,String
 
     private fun update(state: Registration, detail: String = "") {
         if (state != Registration.WAITING) handler.removeCallbacks(timeout)
-        else if (this.state != Registration.WAITING) handler.postDelayed(timeout,10000)
+        else if (this.state != Registration.WAITING) handler.postDelayed(timeout,if (onBackup) 10_000L else 5_000L)
         this.state = state
         val info = if (onBackup) context.getString(R.string.via_backup) else ""
         changed(state,listOf(info,detail).filter { it.isNotEmpty() }.joinToString(" · "))

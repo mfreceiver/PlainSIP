@@ -10,6 +10,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import android.util.TypedValue
+import android.view.Gravity
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 
 internal class PermissionCheck(private val activity: Activity) {
@@ -57,32 +62,69 @@ internal class PermissionCheck(private val activity: Activity) {
             }
         }
         val app = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,uri)
+        fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), 0, dp(8), 0)
+        }
+        val selectable = TypedValue()
+        theme.resolveAttribute(android.R.attr.selectableItemBackground,selectable,true)
+        fun item(label: Int) = TextView(activity).apply {
+            setText(label)
+            setTextColor(getColor(R.color.primary))
+            textSize = 16f
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(52)
+            setPadding(dp(16),dp(8),dp(16),dp(8))
+            compoundDrawablePadding = dp(12)
+            setBackgroundResource(selectable.resourceId)
+            isFocusable = true
+        }
         val dialog = AlertDialog.Builder(this).setTitle(R.string.permission_check)
-            .setItems(rows.map { (name,state) ->
-                getString(R.string.permission_row,getString(name),getString(state))
-            }.plus(getString(R.string.permission_reason)).toTypedArray()) { _,index ->
-                if (index == rows.size) {
-                    AlertDialog.Builder(this).setTitle(R.string.permission_reason)
-                        .setMessage(R.string.permission_details).setPositiveButton(R.string.close,null).show()
-                    return@setItems
-                }
-                if (rows[index].first == R.string.bluetooth && !allowed(BLUETOOTH_CONNECT)) {
-                    requestPermissions(arrayOf(BLUETOOTH_CONNECT),REVIEW)
-                    return@setItems
-                }
-                open(when (rows[index].first) {
-                    R.string.notifications -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE,packageName)
-                    R.string.overlay -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,uri)
-                    R.string.install_access -> Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,uri)
-                    else -> app
-                })
-            }.setPositiveButton(R.string.close,null)
+            .setView(ScrollView(this).apply { addView(list) })
+            .setPositiveButton(R.string.close,null)
             .setNegativeButton(R.string.app_settings) { _,_ -> open(app) }
+        val shownDialog = dialog.create()
+        rows.forEach { (name,state) ->
+            val (image,color) = when (state) {
+                R.string.granted -> R.drawable.ic_permission_allowed to R.color.accent
+                R.string.denied -> R.drawable.ic_permission_denied to R.color.danger
+                else -> R.drawable.ic_permission_not_needed to R.color.secondary
+            }
+            val row = item(name).apply {
+                val statusIcon = getDrawable(image)!!.mutate().apply { setTint(getColor(color)) }
+                setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,statusIcon,null)
+                contentDescription = getString(R.string.permission_row,getString(name),getString(state))
+                tooltipText = getString(state)
+            }
+            row.setOnClickListener {
+                shownDialog.dismiss()
+                if (name == R.string.bluetooth && !allowed(BLUETOOTH_CONNECT)) {
+                    requestPermissions(arrayOf(BLUETOOTH_CONNECT),REVIEW)
+                } else {
+                    open(when (name) {
+                        R.string.notifications -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE,packageName)
+                        R.string.overlay -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,uri)
+                        R.string.install_access -> Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,uri)
+                        else -> app
+                    })
+                }
+            }
+            list.addView(row)
+        }
+        list.addView(item(R.string.permission_reason).apply {
+            setTextColor(getColor(R.color.accent))
+            setOnClickListener {
+                shownDialog.dismiss()
+                AlertDialog.Builder(this@with).setTitle(R.string.permission_reason)
+                    .setMessage(R.string.permission_details).setPositiveButton(R.string.close,null).show()
+            }
+        })
         val permissions = missing()
-        if (permissions.isNotEmpty()) dialog.setNeutralButton(R.string.request_missing) { _,_ ->
+        if (permissions.isNotEmpty()) shownDialog.setButton(AlertDialog.BUTTON_NEUTRAL, getString(R.string.request_missing)) { _,_ ->
             requestPermissions(permissions.toTypedArray(),REVIEW)
         }
-        dialog.show()
+        shownDialog.show()
     }
 }

@@ -1,13 +1,34 @@
-# 0.8.1-dev · 未发布 / Unreleased
+# v0.9.0
 
-- 主备地址支持主机或主机加端口，默认 UDP 5060。主地址连接失败后尝试备选地址。
+Android 15+ · ARM64 · `cn.vectory.plainsip`
+
+**升级提示**　从 v0.8.0 或更早版本升级，请在本页下载 `PlainSIP-0.9.0.apk` 覆盖安装一次。旧版无法识别新文件名。以后可在「设置 → 关于」手动更新。
+
+**Upgrade notice**  For v0.8.0 and earlier, install `PlainSIP-0.9.0.apk` manually once. Older downloaders expect a different filename. Future updates are available under Settings → About.
+
+- 简化应用图标，手机界面锁定竖屏。通话控制改为两行六个纯图标按钮，设备列表包含免提。支持手动录音、通话中发送按键音和编辑多行笔记，笔记同步到通话记录。
+- 主备地址支持主机或主机加端口，默认 UDP 5060。主地址连接失败或 5 秒无响应时尝试备选地址。测试连接移至左下角图标。
+- 本机号和服务器昵称移至注册标签左侧，权限检查移至关于上方并用图标显示状态。
 - 收藏联系人置顶，号码类别改为彩色标签。移除拨号盘收藏栏。
-- 记录详情改用弹窗，关闭时保存备注。回拨、播放和分享改为一排图标，移除手动删除记录和录音的入口。
-- Support a backup address for the same SIP account. Both addresses default to UDP 5060.
-- Show favorites first in Contacts with colored category tags. Remove dial pad favorites.
-- History dialogs save notes on dismissal and group call, playback and sharing icons. Manual history and recording deletion is removed.
+- 记录详情改用弹窗，点外部关闭并保存备注。播放和暂停共用一个图标。回拨、播放和分享改为一排图标，移除手动删除记录和录音的入口。
 - 本地发布脚本和应用内下载统一使用 `PlainSIP-X.Y.Z.apk`。
+
+- A simpler launcher icon, portrait orientation on phones and two rows of icon-only call controls. Choose speakerphone from the device list, record manually, send DTMF and edit multiline notes shared with call history.
+- Support a backup address for the same SIP account. Both addresses default to UDP 5060. Try the backup after five seconds without a response. Test registration using the pulse icon.
+- Account details sit beside registration status. Permission check shows status icons above About.
+- Show favorites first in Contacts with colored category tags. Remove dial pad favorites.
+- History dialogs save notes on dismissal and group call, playback and sharing icons. Tap outside to dismiss. Use the same button to play and pause. Manual history and recording deletion is removed.
 - Release packaging and in-app downloads now use `PlainSIP-X.Y.Z.apk`.
+
+### Source and notices / 对应源码与声明
+
+[PlainSIP source](https://github.com/mfreceiver/PlainSIP/tree/v0.9.0) · [Linphone Minimal SDK 5.5.52](https://gitlab.linphone.org/BC/public/linphone-sdk/-/tree/5.5.52) · [Build instructions and licenses](https://github.com/mfreceiver/PlainSIP/blob/v0.9.0/THIRD_PARTY.md) · [Notices and dependencies](https://github.com/mfreceiver/PlainSIP/tree/v0.9.0/licenses/5.5.52)
+
+获取完整 SDK 源码及子模块 / Fetch SDK sources including submodules
+
+```sh
+git clone --branch 5.5.52 --recurse-submodules https://gitlab.linphone.org/BC/public/linphone-sdk.git
+```
 
 # v0.8.0
 

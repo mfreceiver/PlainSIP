@@ -65,11 +65,10 @@
     <string name="favorite">已收藏</string>
     <string name="recorded">已录音</string>
     <string name="play">播放录音</string>
-    <string name="stop_play">停止播放</string>
     <string name="pickup">抢接</string>
     <string name="keep">收藏并保留录音</string>
-    <string name="note">备注</string>
-    <string name="note_hint">添加单行备注</string>
+    <string name="note">笔记</string>
+    <string name="note_hint">添加笔记</string>
     <string name="share">分享录音</string>
     <string name="share_failed">无法分享录音</string>
     <string name="resave_password">请重新保存服务器密码</string>
@@ -81,6 +80,7 @@
     <string name="speaker">免提</string>
     <string name="audio_failed">无法切换音频设备</string>
     <string name="aac_failed">AAC 转码失败，已保留原录音，下次打开时重试</string>
+    <string name="start_recording">开始录音</string>
     <string name="record_stopped">录音已停止</string>
     <string name="in_call">通话中</string>
     <string name="record_active">●  录音中  ·  点此停止</string>
@@ -144,4 +144,6 @@
     <string name="invalid_backup">请检查备选服务器地址和端口（1–65535）</string>
     <string name="via_backup">备选服务器</string>
     <string name="backup_ready">已注册（备选）</string>
+    <string name="call_keypad">拨号盘</string>
+    <string name="tone_failed">按键音发送失败</string>
 </resources>

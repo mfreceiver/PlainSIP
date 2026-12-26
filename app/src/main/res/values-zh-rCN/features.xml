@@ -1,5 +1,4 @@
 <resources>
-    <string name="rate">%1$s×</string>
     <string name="redial">回填上次号码</string>
     <string name="call_back">回拨 %1$s</string>
     <string name="audio_route">通话音频设备</string>
@@ -10,10 +9,6 @@
     <string name="route_gone">设备已断开，请重新选择</string>
     <string name="pause">暂停</string>
     <string name="resume">继续播放</string>
-    <string name="skip">快进 10 秒</string>
-    <string name="rewind">后退 10 秒</string>
-    <string name="speed">播放速度 %1$s</string>
-    <string name="seek">录音进度</string>
     <string name="choose_icon">选择组件图标</string>
     <string name="icon_image">从设备选取图片</string>
     <string name="icon_bad">无法读取图片，请选择其他图片</string>

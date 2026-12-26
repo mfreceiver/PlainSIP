@@ -31,11 +31,11 @@ git config --local plainsip.signingFile /absolute/path/to/signing.properties
 ./scripts/build-release.sh
 ```
 
-Alternatively set `PLAINSIP_SIGNING_FILE`. The script produces ARM64 and x86-64 APKs and SHA256SUMS in `app/build/outputs/apk/release/`. It does not upload files.
+Alternatively set `PLAINSIP_SIGNING_FILE`. The script builds both ABIs for local tests and produces ARM64-only SHA256SUMS in `app/build/outputs/apk/release/`. It does not upload files.
 
 ## Distribution and licensing
 
-Build and sign locally. Before publishing a [GitHub Release](https://github.com/mfreceiver/PlainSIP/releases), verify both APKs with `apksigner verify --print-certs`, check the version and tag, and prepare the matching source and notices described in [Third-party software](THIRD_PARTY.md). Upload reviewed artifacts from the local machine.
+Build and sign locally. Before publishing a [GitHub Release](https://github.com/mfreceiver/PlainSIP/releases), verify the ARM64 APK with `apksigner verify --print-certs`, check the version and tag, and prepare the matching source and notices described in [Third-party software](THIRD_PARTY.md). Upload reviewed artifacts from the local machine.
 
 Original PlainSIP code is licensed under [AGPL-3.0-only](LICENSE). Third-party components retain their own licenses.
 

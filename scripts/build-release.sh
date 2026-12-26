@@ -9,5 +9,5 @@ if [[ ! -r "$PLAINSIP_SIGNING_FILE" || ! -f "$PLAINSIP_SIGNING_FILE" ]]; then
 fi
 ./gradlew "-PreleaseSigningFile=$PLAINSIP_SIGNING_FILE" testDebugUnitTest assembleRelease "$@"
 cd app/build/outputs/apk/release
-sha256sum app-{arm64-v8a,x86_64}-release.apk > SHA256SUMS
+sha256sum app-arm64-v8a-release.apk > SHA256SUMS
 cat SHA256SUMS

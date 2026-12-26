@@ -9,7 +9,7 @@ tools="${ANDROID_HOME:?}/build-tools/37.0.0"
 dir=app/build/outputs/apk/release
 (cd "$dir" && sha256sum -c SHA256SUMS)
 cert=''
-for abi in arm64-v8a x86_64; do
+for abi in arm64-v8a; do
     apk="$dir/app-$abi-release.apk"
     digest=$("$tools/apksigner" verify --print-certs "$apk" | awk '/certificate SHA-256 digest/ {print $NF}')
     [[ -n "$digest" && "${cert:-$digest}" == "$digest" ]]
@@ -18,19 +18,9 @@ for abi in arm64-v8a x86_64; do
     grep -F "package: name='cn.vectory.plainsip'" <<<"$info" | grep -F "versionName='${tag#v}'"
     grep -F "native-code: '$abi'" <<<"$info"
 done
-sdk=build/dist/linphone-sdk
-# Clone the upstream tag recursively into this directory before publishing.
-[[ "$(git -C "$sdk" rev-parse HEAD)" == 40a0da77344ad3a25e2d71dd72154239ba4cb4fe ]]
-[[ -z "$(git -C "$sdk" status --porcelain)" ]]
-git -C "$sdk" submodule status --recursive > build/dist/submodules.txt
-if grep '^[^ ]' build/dist/submodules.txt; then exit 1; fi
-git -C "$sdk" ls-files -z --recurse-submodules | tar -C "$sdk" --null --no-recursion \
-    --transform='flags=r;s|^|linphone-sdk-5.5.52/|' -T - -czf build/dist/linphone-sdk-5.5.52.tar.gz
-./gradlew -q :app:dependencies --configuration releaseRuntimeClasspath > build/dist/dependencies.txt
-cp "$ANDROID_HOME"/ndk/27.1.12297006/NOTICE build/dist/NDK-NOTICE.txt
+git ls-remote --exit-code https://gitlab.linphone.org/BC/public/linphone-sdk.git 'refs/tags/5.5.52^{}' | grep '^40a0da77344ad3a25e2d71dd72154239ba4cb4fe'
 gh release create "$tag" --repo mfreceiver/PlainSIP --verify-tag --draft --title "PlainSIP $tag" \
-    --notes-file CHANGELOG.md "$dir"/app-{arm64-v8a,x86_64}-release.apk "$dir/SHA256SUMS" \
-    build/dist/{linphone-sdk-5.5.52.tar.gz,dependencies.txt,submodules.txt,NDK-NOTICE.txt}
+    --notes-file CHANGELOG.md "$dir/app-arm64-v8a-release.apk" "$dir/SHA256SUMS"
 if [[ ${2:-} == --publish ]]; then
     gh release edit "$tag" --repo mfreceiver/PlainSIP --draft=false --latest
 fi

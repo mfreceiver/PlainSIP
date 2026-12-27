@@ -27,6 +27,12 @@ data class RegistrationSnapshot(
     val testing: Boolean = false
 ) { val onBackup get() = activeEndpoint == EndpointRole.BACKUP }
 
+internal fun RegistrationSnapshot.canRetry(configured: Boolean) =
+    configured && !testing && when (state) {
+        Registration.IDLE, Registration.FAILED, Registration.TIMEOUT, Registration.OFFLINE -> true
+        Registration.READY, Registration.WAITING -> false
+    }
+
 object SipRuntime {
     private var instance: SipSession? = null
     private var controller: CallController? = null

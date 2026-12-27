@@ -536,6 +536,7 @@ class MainActivity : Activity() {
             callsTab = CallsTab(this, scene, history, object : CallsActions {
                 override fun dial(number: String, title: String, fromPad: Boolean) = this@MainActivity.dial(number, title, fromPad)
                 override fun configureServer() = configure(true)
+                override fun retryRegistration() = register(refresh = true)
                 override fun showConnectionStatus() = connectionDialog.show()
                 override fun openEntry(entry: Entry, changed: (Entry) -> Unit) {
                     val title = if (entry.pickup) getString(R.string.pickup_call) else entry.title
@@ -1536,9 +1537,14 @@ class MainActivity : Activity() {
                 val keys = column().apply { setPadding(dp(16),0,dp(16),dp(8)) }
                 for (line in listOf("123","456","789","*0#")) {
                     val keyRow = row()
-                    for (digit in line) keyRow.cell(button(digit.toString(),mint,green,22) {
-                        if (SipRuntime.phone(call.id)?.sendDtmf(digit) != true) toast(getString(R.string.tone_failed))
-                    },48)
+                    for (digit in line) {
+                        val key = button(digit.toString(),mint,green,22) {
+                            if (SipRuntime.phone(call.id)?.sendDtmf(digit) != true) toast(getString(R.string.tone_failed))
+                        }.apply { background = ripple(mint, 24); setPadding(0,0,0,0) }
+                        keyRow.cell(FrameLayout(this).apply {
+                            addView(key, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER))
+                        },48)
+                    }
                     keys.put(keyRow)
                 }
                 val dialog = AlertDialog.Builder(this).setTitle(R.string.call_keypad).setView(ScrollView(this).apply { addView(keys) }).setPositiveButton(android.R.string.ok,null).create()

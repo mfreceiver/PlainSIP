@@ -28,6 +28,7 @@ internal data class CallsState(val digits: String = "", val collapsed: Boolean =
 internal interface CallsActions {
     fun dial(number: String, title: String, fromPad: Boolean)
     fun configureServer()
+    fun retryRegistration()
     fun showConnectionStatus()
     fun openEntry(entry: Entry, changed: (Entry) -> Unit)
     fun stateChanged(state: CallsState)
@@ -65,8 +66,10 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
     private val subtitle = label(13f)
     private val registrationPill = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val registrationDot = View(context)
+    private val retry = label(14f)
     private val registrationLabel = label(13f)
     private val setup = label(15f)
+    private var accountConfigured = false
     private val empty = label(15f)
     private val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val sheet = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)); isClickable = true; elevation = dp(8).toFloat() }
@@ -143,6 +146,15 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
             addView(registrationLabel, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
         }
         header.addView(registrationPill)
+        retry.apply {
+            setText(R.string.retry)
+            setTextColor(context.getColor(R.color.accent))
+            gravity = Gravity.CENTER
+            minWidth = dp(48)
+            background = circleRipple(null, 0x33006874)
+            setOnClickListener { actions.retryRegistration() }
+        }
+        header.addView(retry, LinearLayout.LayoutParams(-2, dp(48)).apply { leftMargin = dp(6) })
         content.addView(header)
         setup.apply { setText(R.string.configure_sip); setPadding(dp(16), dp(16), dp(16), dp(16)); background = LiquidGlass.ripple(context, GlassRole.CARD, 22f); setOnClickListener { actions.configureServer() } }
         content.addView(setup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
@@ -171,14 +183,20 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
             group.forEachIndexed { column, (digit, sub) ->
                 val key = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-                    background = LiquidGlass.ripple(context, GlassRole.KEY, 34f); contentDescription = digit
+                    isDuplicateParentStateEnabled = true
+                    background = LiquidGlass.ripple(context, GlassRole.KEY, 34f)
+                }
+                // Keep the entire column tappable even though the visible key is circular.
+                val cell = FrameLayout(context).apply {
+                    contentDescription = digit
+                    addView(key, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER))
                     setOnClickListener { appendKey(digit) }
                     Motion.attachPressScale(this, 0.94f, HapticFeedbackConstants.VIRTUAL_KEY)
                 }
                 key.addView(label(26f).apply { text = digit; gravity = Gravity.CENTER; includeFontPadding = false })
                 if (sub.isNotEmpty()) key.addView(label(9f).apply { text = sub; gravity = Gravity.CENTER; includeFontPadding = false; letterSpacing = .08f; alpha = .75f; setTextColor(context.getColor(R.color.secondary)) })
                 keyViews.add(key)
-                row.addView(key, LinearLayout.LayoutParams(0, dp(64), 1f).apply { if (column > 0) leftMargin = dp(10) })
+                row.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply { if (column > 0) leftMargin = dp(10) })
             }
             sheet.addView(row, LinearLayout.LayoutParams(-1, -2).apply { if (rowIndex > 0) topMargin = dp(8) })
         }
@@ -203,13 +221,14 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
         deleteColumn.addView(delete, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER))
         actionRow.addView(deleteColumn, LinearLayout.LayoutParams(0, dp(62), 1f).apply { leftMargin = dp(10) })
         sheet.addView(actionRow, LinearLayout.LayoutParams(-1, dp(70)).apply { topMargin = dp(8) })
-        frame.addView(sheetScroll, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = dp(16); rightMargin = dp(16) })
+        frame.addView(sheetScroll, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { leftMargin = dp(8); rightMargin = dp(8) })
     }
     fun bind(state: CallsState, settings: Settings, contacts: List<Contact>, registration: RegistrationSnapshot) {
         motion.cancelSheet()
         this.state = state.copy(digits = state.digits.filter { it in '0'..'9' || it == '*' || it == '#' })
         subtitle.text = listOf(settings.user, settings.serverLabel).filter { it.isNotBlank() }.joinToString(" · ")
-        setup.visibility = if (settings.error() != null) View.VISIBLE else View.GONE
+        accountConfigured = settings.error() == null
+        setup.visibility = if (accountConfigured) View.GONE else View.VISIBLE
         matcher.rebuild(contacts, settings)
         updateRegistration(registration)
         refreshHistory()
@@ -239,6 +258,7 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
             lastRegistration = snapshot.state
             if (active) motion.registration(registrationDot, snapshot.state)
         }
+        retry.visibility = if (snapshot.canRetry(accountConfigured)) View.VISIBLE else View.GONE
         registrationLabel.setText(if (snapshot.state == Registration.READY && snapshot.onBackup) R.string.backup_ready else snapshot.state.label)
         val color = when (snapshot.state) { Registration.READY -> R.color.accent; Registration.WAITING, Registration.IDLE -> R.color.secondary; else -> R.color.danger }
         registrationDot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(context.getColor(color)) }
@@ -324,8 +344,13 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
         if (frame.height <= 0) return
         val usable = frame.height - bottomInset - dp(8)
         val fixed = dp(28 + 24 + 8 + 70 + if (state.digits.isEmpty()) 0 else 53)
-        val keyHeight = ((usable - fixed) / 4).coerceIn(dp(48), dp(64))
-        keyViews.forEach { key -> if (key.layoutParams.height != keyHeight) { key.layoutParams.height = keyHeight; key.requestLayout() } }
+        val columnWidth = (frame.width - dp(16) - sheet.paddingLeft - sheet.paddingRight - 2 * dp(10)) / 3
+        val diameter = minOf(columnWidth, ((usable - fixed) / 4).coerceIn(dp(48), dp(64))).coerceAtLeast(1)
+        keyViews.forEach { key ->
+            if (key.layoutParams.height != diameter) {
+                key.layoutParams = key.layoutParams.apply { width = diameter; height = diameter }
+            }
+        }
     }
     private fun updatePadding() {
         val height = if (state.collapsed) dp(64) else sheetScroll.height

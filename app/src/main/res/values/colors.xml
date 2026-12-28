@@ -14,11 +14,7 @@
     <color name="call_red">#C62B40</color>
     <color name="overlay_bg">#06343B</color>
     <color name="glass_base">#FFFFFF</color>
-    <color name="glass_edge">#345466</color>
-    <color name="glass_elevated">#FFFFFF</color>
     <color name="ambient_mint">#13D6B4</color>
     <color name="ambient_blue">#518BFF</color>
     <color name="ambient_iris">#9474EF</color>
-    <color name="dispersion_mint">#29CEB8</color>
-    <color name="dispersion_blue">#739AFF</color>
 </resources>

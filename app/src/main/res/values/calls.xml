@@ -3,10 +3,9 @@
     <string name="dialpad_collapse">Hide keypad</string>
     <string name="dialpad_expand">Show keypad</string>
     <string name="no_matches">No matching contacts</string>
-    <string name="paste_number">Paste</string>
-    <string name="redial_short">Last</string>
     <string name="dialpad_backspace">Delete digit</string>
-    <string name="dialpad_clear">Clear number</string>
     <string name="configure_sip">Set up SIP account</string>
     <string name="recording_present">Recording available</string>
+    <string name="favorite_call_title">"%1$s  ★"</string>
+    <string name="playback_position">%1$s / %2$s</string>
 </resources>

@@ -1,5 +1,8 @@
 package cn.vectory.plainsip
 
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withSave
+import androidx.core.graphics.withTranslation
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.*
@@ -130,7 +133,7 @@ internal class GlassScene(context: Context) : FrameLayout(context) {
             lastCapture = SystemClock.uptimeMillis()
             val w = max(1, (width + 3) / 4); val h = max(1, (height + 3) / 4)
             try {
-                if (snapshot?.width != w || snapshot?.height != h) { snapshot?.recycle(); snapshot = Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888) }
+                if (snapshot?.width != w || snapshot?.height != h) { snapshot?.recycle(); snapshot = createBitmap(w, h) }
                 val capture = Canvas(snapshot!!)
                 capture.scale(w.toFloat()/width,h.toFloat()/height)
                 drawingBackdrop = true
@@ -176,10 +179,10 @@ internal class GlassScene(context: Context) : FrameLayout(context) {
             return
         }
         view.background?.let { bg ->
-            val save = canvas.save()
-            if (view.scrollX != 0 || view.scrollY != 0) canvas.translate(view.scrollX.toFloat(), view.scrollY.toFloat())
-            bg.draw(canvas)
-            canvas.restoreToCount(save)
+            canvas.withSave {
+                if (view.scrollX != 0 || view.scrollY != 0) canvas.translate(view.scrollX.toFloat(), view.scrollY.toFloat())
+                bg.draw(canvas)
+            }
         }
         val paddingSave = if (view.clipToPadding &&
             (view.paddingLeft != 0 || view.paddingTop != 0 || view.paddingRight != 0 || view.paddingBottom != 0)) {
@@ -196,17 +199,16 @@ internal class GlassScene(context: Context) : FrameLayout(context) {
             val child = view.getChildAt(i)
             val childAlpha = child.alpha
             if (child.visibility != View.VISIBLE || child in excluded || childAlpha <= 0f) continue
-            val save = canvas.save()
-            canvas.translate(child.left.toFloat(), child.top.toFloat())
-            if (!child.matrix.isIdentity) canvas.concat(child.matrix)
-            if (view.clipChildren) canvas.clipRect(0, 0, child.width, child.height)
-            val layer = if (childAlpha < 1f) {
-                canvas.saveLayerAlpha(0f, 0f, child.width.toFloat(), child.height.toFloat(), (childAlpha * 255).toInt())
-            } else -1
-            if (child.scrollX != 0 || child.scrollY != 0) canvas.translate(-child.scrollX.toFloat(), -child.scrollY.toFloat())
-            drawWithoutExcluded(canvas, child, excluded, ancestors)
-            if (layer != -1) canvas.restoreToCount(layer)
-            canvas.restoreToCount(save)
+            canvas.withTranslation(child.left.toFloat(), child.top.toFloat()) {
+                if (!child.matrix.isIdentity) canvas.concat(child.matrix)
+                if (view.clipChildren) canvas.clipRect(0, 0, child.width, child.height)
+                val layer = if (childAlpha < 1f) {
+                    canvas.saveLayerAlpha(0f, 0f, child.width.toFloat(), child.height.toFloat(), (childAlpha * 255).toInt())
+                } else -1
+                if (child.scrollX != 0 || child.scrollY != 0) canvas.translate(-child.scrollX.toFloat(), -child.scrollY.toFloat())
+                drawWithoutExcluded(canvas, child, excluded, ancestors)
+                if (layer != -1) canvas.restoreToCount(layer)
+            }
         }
         if (paddingSave != -1) canvas.restoreToCount(paddingSave)
     }
@@ -237,10 +239,11 @@ internal class GlassScene(context: Context) : FrameLayout(context) {
                 val recording = node.beginRecording(w,h)
                 recording.drawBitmap(bitmap, -x, -y, paint)
                 node.endRecording()
-                val save = canvas.save()
-                rect.set(bounds); path.reset(); path.addRoundRect(rect, radius, radius, Path.Direction.CW)
-                canvas.clipPath(path); canvas.translate(bounds.left.toFloat(),bounds.top.toFloat()); canvas.scale(bounds.width().toFloat()/w,bounds.height().toFloat()/h)
-                canvas.drawRenderNode(node); canvas.restoreToCount(save)
+                canvas.withSave {
+                    rect.set(bounds); path.reset(); path.addRoundRect(rect, radius, radius, Path.Direction.CW)
+                    canvas.clipPath(path); canvas.translate(bounds.left.toFloat(),bounds.top.toFloat()); canvas.scale(bounds.width().toFloat()/w,bounds.height().toFloat()/h)
+                    canvas.drawRenderNode(node)
+                }
             }
             original?.bounds = bounds
             original?.draw(canvas)

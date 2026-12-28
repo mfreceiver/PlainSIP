@@ -44,8 +44,8 @@ class Phone(private val context: android.content.Context, private val session: S
         nextToneAt = 0L
     }
     // In SDK 5.5.52 currentParams.isRecording can stay false during local WAV capture.
-    @Suppress("DEPRECATION")
-    override val isRecording get() = call?.isRecording == true
+    // params reads the same local media parameters as the former Call.isRecording.
+    override val isRecording get() = call?.params?.isRecording == true
     override val streamsReady get() = call?.state == Call.State.StreamsRunning
     override fun startRecording(): Boolean {
         if (recording == null || !streamsReady || closing) return false

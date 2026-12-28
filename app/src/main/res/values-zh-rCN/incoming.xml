@@ -8,9 +8,7 @@
     <string name="unknown_caller">未知来电</string>
     <string name="missed">未接来电</string>
     <string name="declined">已拒接</string>
-    <string name="answered">已接听</string>
     <string name="outgoing_call">呼出</string>
-    <string name="incoming_notifications_off">来电通知已关闭</string>
     <string name="full_screen_alerts">全屏来电提醒</string>
     <string name="perm_help_incoming">来电响铃与接听/拒接</string>
     <string name="perm_help_full_screen">锁屏全屏来电界面</string>

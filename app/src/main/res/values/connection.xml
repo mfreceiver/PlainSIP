@@ -1,17 +1,6 @@
 <resources>
     <string name="connection_title">Connection status</string>
-    <string name="connection_endpoint">Endpoint: %1$s · %2$s</string>
-    <string name="connection_primary">Primary</string>
-    <string name="connection_backup">Backup</string>
-    <string name="connection_since">Connected since: %1$s · uptime %2$s</string>
-    <string name="connection_failure">Last failure: %1$s</string>
-    <string name="connection_failure_code">Last failure: %1$s (code %2$d)</string>
-    <string name="connection_retry">Retry %1$d in %2$ds</string>
     <string name="connection_exhausted">Auto-retry stopped</string>
-    <string name="connection_metrics">Last registration latency: %1$s\nFailovers: %2$d · Failures: %3$d · Reconnects: %4$d</string>
     <string name="connection_persistent">Persistent mode</string>
     <string name="connection_reconnect">Reconnect</string>
-    <string name="connection_retry_primary">Retry primary</string>
-    <string name="connection_permissions">Permissions</string>
-    <string name="connection_close">Close</string>
 </resources>

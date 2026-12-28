@@ -1,5 +1,6 @@
 package cn.vectory.plainsip
 
+import androidx.core.view.isEmpty
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.ColorStateList
@@ -215,8 +216,8 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
         delete.apply {
             setImageResource(R.drawable.ic_delete); setColorFilter(context.getColor(R.color.primary)); scaleType = ImageView.ScaleType.CENTER
             background = circleRipple(null, 0x33006874); contentDescription = context.getString(R.string.dialpad_backspace)
-            setOnClickListener { if (state.digits.isNotEmpty()) change(state.copy(digits = state.digits.dropLast(1))) }
-            setOnLongClickListener { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); change(state.copy(digits = "")); true }
+            setOnClickListener { if (hasDigits) change(state.copy(digits = state.digits.dropLast(1))) }
+            setOnLongClickListener { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); clearDigits(); true }
         }
         deleteColumn.addView(delete, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER))
         actionRow.addView(deleteColumn, LinearLayout.LayoutParams(0, dp(62), 1f).apply { leftMargin = dp(10) })
@@ -245,7 +246,7 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
     }
     private fun applyPendingAnchor() {
         val pending = pendingAnchor ?: return
-        if (scroll.visibility != View.VISIBLE || list.childCount == 0) return
+        if (scroll.visibility != View.VISIBLE || list.isEmpty()) return
         scroll.post {
             if (disposed || scroll.visibility != View.VISIBLE) return@post
             val current = pendingAnchor ?: return@post
@@ -268,7 +269,8 @@ internal class CallsTab(private val context: Context, private val scene: GlassSc
     fun setCollapsed(collapsed: Boolean) { if (state.collapsed != collapsed) change(state.copy(collapsed = collapsed)) }
     private fun setCollapsedFromScroll() { if (!state.collapsed) change(state.copy(collapsed = true), true) }
     fun refreshHistory() { val entries = history.entries(); adapter.submit(entries, true, initialBind && (state.firstEntryId != null || state.firstOffsetPx != 0)); empty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE; invalidate() }
-    fun onBack(): Boolean { if (state.digits.isEmpty()) return false; change(state.copy(digits = "")); return true }
+    val hasDigits get() = state.digits.isNotEmpty()
+    fun clearDigits() { if (hasDigits) change(state.copy(digits = "")) }
     fun currentState(): CallsState {
         val anchor = liveAnchor()
         return state.copy(firstEntryId = anchor.first, firstOffsetPx = anchor.second)

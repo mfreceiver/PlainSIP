@@ -1,5 +1,6 @@
 package cn.vectory.plainsip
 
+import androidx.core.view.isEmpty
 import android.content.Context
 import android.view.View
 import android.widget.ImageView
@@ -38,7 +39,7 @@ internal class HistoryAdapter(private val context: Context, private val scroll: 
             } }
             if (row.parent == null) container.addView(row, index, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             else if (container.indexOfChild(row) != index) { container.removeView(row); container.addView(row, index) }
-            if (oldEntries[entry.id] != entry || row.childCount == 0 || invalidateRecordings) bind(row, entry)
+            if (oldEntries[entry.id] != entry || row.isEmpty() || invalidateRecordings) bind(row, entry)
             if (Motion.enabled() && ((firstLoad && index < 5) || (prepended && index == 0))) {
                 row.animate().cancel()
                 row.alpha = 0f
@@ -65,7 +66,8 @@ internal class HistoryAdapter(private val context: Context, private val scroll: 
         }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(8) })
         heading.addView(text(16f).apply {
             setTextColor(context.getColor(color))
-            text = "${entry.title.ifBlank { entry.number }}${if (entry.favorite) "  ★" else ""}"
+            val title = entry.title.ifBlank { entry.number }
+            text = if (entry.favorite) context.getString(R.string.favorite_call_title, title) else title
             maxLines = 2
         }, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(heading)

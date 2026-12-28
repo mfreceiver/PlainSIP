@@ -1,6 +1,4 @@
 <resources>
-    <string name="reduce_transparency">Reduce transparency</string>
-    <string name="reduce_transparency_help">Use more opaque surfaces and stop ambient motion.</string>
     <string name="perm_help_mic">Voice calls</string>
     <string name="perm_help_notify">Call and status alerts</string>
     <string name="perm_help_persistent">Background connection alert</string>

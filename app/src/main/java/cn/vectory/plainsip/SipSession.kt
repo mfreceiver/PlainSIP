@@ -13,7 +13,8 @@ enum class Registration(val label: Int) {
 }
 
 /** A single in-memory SIP account shared by the foreground UI and any active call. */
-class SipSession(private val context: Context, val changed: (Registration,String) -> Unit) : CoreListenerStub() {
+class SipSession(context: Context, val changed: (Registration,String) -> Unit) : CoreListenerStub() {
+    private val appContext = context.applicationContext
     private var engine: Core? = null
     private var current: Settings? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -184,31 +185,31 @@ class SipSession(private val context: Context, val changed: (Registration,String
 
     private fun networkHelp(): String {
         val needsAccess = android.os.Build.VERSION.SDK_INT >= 37 &&
-            context.checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK) !=
+            appContext.checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK) !=
                 android.content.pm.PackageManager.PERMISSION_GRANTED
-        return context.getString(if (needsAccess) R.string.lan_help else R.string.network_help)
+        return appContext.getString(if (needsAccess) R.string.lan_help else R.string.network_help)
     }
 
     private fun failure(code: Int): String {
         if (code <= 0) return networkHelp()
-        if (code in listOf(401,403,407)) return context.getString(if (current?.password.isNullOrEmpty()) R.string.check_auth_empty else R.string.check_auth_vpn,code)
+        if (code in listOf(401,403,407)) return appContext.getString(if (current?.password.isNullOrEmpty()) R.string.check_auth_empty else R.string.check_auth_vpn,code)
         val hint = when (code) {
-            404 -> context.getString(R.string.unknown_account)
+            404 -> appContext.getString(R.string.unknown_account)
             408,504 -> networkHelp()
-            423 -> context.getString(R.string.expiry_short)
-            in 500..599 -> context.getString(R.string.busy_server)
-            else -> context.getString(R.string.other_error)
+            423 -> appContext.getString(R.string.expiry_short)
+            in 500..599 -> appContext.getString(R.string.busy_server)
+            else -> appContext.getString(R.string.other_error)
         }
-        return context.getString(R.string.sip_error,code,hint)
+        return appContext.getString(R.string.sip_error,code,hint)
     }
 
     private fun metadata(core: Core): String {
-        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
         val vpn = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
             ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-        return context.getString(R.string.diag_meta,
+        return appContext.getString(R.string.diag_meta,
             if (onBackup) "backup" else "primary",
-            context.getString(if (vpn) R.string.diag_vpn else R.string.diag_no_vpn),
+            appContext.getString(if (vpn) R.string.diag_vpn else R.string.diag_no_vpn),
             core.transportsUsed.udpPort, if (core.isIpv6Enabled) "on" else "off")
     }
 
@@ -223,7 +224,7 @@ class SipSession(private val context: Context, val changed: (Registration,String
         }
         this.state = state
         this.detail = detail
-        val info = if (onBackup) context.getString(R.string.via_backup) else ""
+        val info = if (onBackup) appContext.getString(R.string.via_backup) else ""
         changed(state,listOf(info,detail).filter { it.isNotEmpty() }.joinToString(" · "))
         if (state != Registration.WAITING && state != Registration.IDLE) deliverCall()
     }
@@ -250,11 +251,11 @@ class SipSession(private val context: Context, val changed: (Registration,String
     }
 
     fun prepareCall(s: Settings, ready: (CallTarget) -> Unit) {
-        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
         val online = connectivity.activeNetwork != null
         if (!online) {
             waitingCall = ready
-            update(Registration.OFFLINE, context.getString(R.string.offline_help))
+            update(Registration.OFFLINE, appContext.getString(R.string.offline_help))
             return
         }
         if (isReady(s)) {
@@ -290,7 +291,7 @@ class SipSession(private val context: Context, val changed: (Registration,String
         update(Registration.WAITING)
         try {
             val factory = Factory.instance()
-            val core = factory.createCoreWithConfig(factory.createConfigFromString(""), context.applicationContext)
+            val core = factory.createCoreWithConfig(factory.createConfigFromString(""), appContext)
             engine = core
             core.isDatabaseEnabled = false
             core.isPushNotificationEnabled = false
@@ -322,7 +323,7 @@ class SipSession(private val context: Context, val changed: (Registration,String
             return core
         } catch (e: Exception) {
             stopCore()
-            update(Registration.FAILED,context.getString(R.string.check_server))
+            update(Registration.FAILED,appContext.getString(R.string.check_server))
             if (!testing) {
                 metrics = metrics.copy(lastFailureWallTime = System.currentTimeMillis(), lastFailureCode = 0, failureCount = metrics.failureCount + 1)
                 current = s
@@ -377,7 +378,7 @@ class SipSession(private val context: Context, val changed: (Registration,String
         if (!reachable) {
             wasOffline = true
             if (!testing) metrics = metrics.copy(connectedAt = null, connectedWallTime = null)
-            update(Registration.OFFLINE,context.getString(R.string.offline_help))
+            update(Registration.OFFLINE,appContext.getString(R.string.offline_help))
         } else if (wasOffline && state != Registration.READY && !callActive && !testing && core.callsNb == 0 && !refreshPosted) {
             wasOffline = false
             refreshPosted = true

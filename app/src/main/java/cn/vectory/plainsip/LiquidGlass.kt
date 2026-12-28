@@ -1,5 +1,7 @@
 package cn.vectory.plainsip
 
+import androidx.core.content.edit
+import androidx.core.graphics.withClip
 import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
@@ -31,7 +33,7 @@ internal object LiquidGlass {
     }
     fun styleDialog(dialog: AlertDialog) = GlassDialogs.style(dialog)
     fun reduced(context: Context) = context.getSharedPreferences("phone", Context.MODE_PRIVATE).getBoolean("reducedGlass", false)
-    fun setReduced(context: Context, value: Boolean) { context.getSharedPreferences("phone", Context.MODE_PRIVATE).edit().putBoolean("reducedGlass", value).apply() }
+    fun setReduced(context: Context, value: Boolean) { context.getSharedPreferences("phone", Context.MODE_PRIVATE).edit { putBoolean("reducedGlass", value) } }
 }
 
 private class GlassDrawable(context: Context, private val role: GlassRole, radiusDp: Float, private val accent: Int) : Drawable() {
@@ -60,25 +62,26 @@ private class GlassDrawable(context: Context, private val role: GlassRole, radiu
         if (bounds.isEmpty) return
         val r = rect.apply { set(bounds) }
         path.reset(); path.addRoundRect(r, radius, radius, Path.Direction.CW)
-        val save = canvas.save(); canvas.clipPath(path)
-        paint.colorFilter = filter; paint.shader = null
-        paint.color = alpha(base, if (solid) .98f else params[0]); canvas.drawRect(r, paint)
-        if (Color.alpha(accent) != 0) { paint.color = alpha(accent, Color.alpha(accent) / 255f); canvas.drawRect(r, paint) }
-        if (!solid && role in arrayOf(GlassRole.MODAL, GlassRole.BLURRED_MODAL, GlassRole.MESSAGE)) {
+        canvas.withClip(path) {
+            paint.colorFilter = filter; paint.shader = null
+            paint.color = alpha(base, if (solid) .98f else params[0]); canvas.drawRect(r, paint)
+            if (Color.alpha(accent) != 0) { paint.color = alpha(accent, Color.alpha(accent) / 255f); canvas.drawRect(r, paint) }
+            if (!solid && role in arrayOf(GlassRole.MODAL, GlassRole.BLURRED_MODAL, GlassRole.MESSAGE)) {
+                paint.color = Color.WHITE
+                paint.shader = LinearGradient(r.left,r.bottom,r.right,r.top, intArrayOf(alpha(0xff29ceb8.toInt(),.13f),Color.TRANSPARENT,alpha(0xff739aff.toInt(),.12f)), null, Shader.TileMode.CLAMP)
+                canvas.drawRect(r,paint)
+            }
+            if (!solid) {
+                paint.color = Color.WHITE
+                paint.shader = LinearGradient(r.left,r.top,r.right,r.bottom,alpha(Color.WHITE,params[1] * if (dark) 1f else 3f),Color.TRANSPARENT,Shader.TileMode.CLAMP)
+                canvas.drawRect(r,paint)
+            }
             paint.color = Color.WHITE
-            paint.shader = LinearGradient(r.left,r.bottom,r.right,r.top, intArrayOf(alpha(0xff29ceb8.toInt(),.13f),Color.TRANSPARENT,alpha(0xff739aff.toInt(),.12f)), null, Shader.TileMode.CLAMP)
-            canvas.drawRect(r,paint)
+            val edge = if (dark || role == GlassRole.BLURRED_MODAL || role == GlassRole.CALL_CONTROL) Color.WHITE else 0xff345466.toInt()
+            paint.shader = LinearGradient(r.left,r.top,r.right,r.bottom,intArrayOf(alpha(edge,params[2]),alpha(edge,params[2]*.28f),alpha(edge,params[2]*.64f)),null,Shader.TileMode.CLAMP)
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f*density; canvas.drawPath(path,paint)
+            paint.style = Paint.Style.FILL; paint.shader = null
         }
-        if (!solid) {
-            paint.color = Color.WHITE
-            paint.shader = LinearGradient(r.left,r.top,r.right,r.bottom,alpha(Color.WHITE,params[1] * if (dark) 1f else 3f),Color.TRANSPARENT,Shader.TileMode.CLAMP)
-            canvas.drawRect(r,paint)
-        }
-        paint.color = Color.WHITE
-        val edge = if (dark || role == GlassRole.BLURRED_MODAL || role == GlassRole.CALL_CONTROL) Color.WHITE else 0xff345466.toInt()
-        paint.shader = LinearGradient(r.left,r.top,r.right,r.bottom,intArrayOf(alpha(edge,params[2]),alpha(edge,params[2]*.28f),alpha(edge,params[2]*.64f)),null,Shader.TileMode.CLAMP)
-        paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f*density; canvas.drawPath(path,paint)
-        paint.style = Paint.Style.FILL; paint.shader = null; canvas.restoreToCount(save)
     }
     override fun setAlpha(alpha: Int) { drawableAlpha = alpha; invalidateSelf() }
     override fun setColorFilter(colorFilter: ColorFilter?) { filter = colorFilter; invalidateSelf() }

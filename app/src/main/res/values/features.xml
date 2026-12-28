@@ -16,8 +16,6 @@
     <string name="icon_home">Home</string>
     <string name="icon_team">Team</string>
     <string name="icon_person">Person</string>
-    <string name="permission_reason">Why these permissions?</string>
-    <string name="permission_details">Microphone for calls, notifications for alerts and hang up, local network for local PBX on Android 17+, Bluetooth for headsets, overlay for timer. Update install is optional.</string>
     <string name="diagnose">Registration details</string>
     <string name="retry">Retry</string>
     <string name="network_help">Check LAN/VPN, host, and UDP port.</string>

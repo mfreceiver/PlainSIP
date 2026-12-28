@@ -82,10 +82,18 @@ object SipRuntime {
         private set
     private val keepCore get() = uiVisible || serviceActive || callActive
 
-    fun session(context: Context): SipSession = instance ?: SipSession(context.applicationContext) { state, detail ->
-        current = instance?.snapshot(state, detail) ?: RegistrationSnapshot(state, detail)
-        listeners.toList().forEach { it(current) }
-    }.also { it.callActive = callActive; instance = it; it.onIncomingCall = { core, call -> calls(context).handleIncoming(core, call) } }
+    fun session(context: Context): SipSession {
+        instance?.let { return it }
+        val app = context.applicationContext
+        return SipSession(app) { state, detail ->
+            current = instance?.snapshot(state, detail) ?: RegistrationSnapshot(state, detail)
+            listeners.toList().forEach { it(current) }
+        }.also {
+            it.callActive = callActive
+            instance = it
+            it.onIncomingCall = { core, call -> calls(app).handleIncoming(core, call) }
+        }
+    }
 
     fun observe(context: Context, listener: (RegistrationSnapshot) -> Unit): () -> Unit {
         session(context)

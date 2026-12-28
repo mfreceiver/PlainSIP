@@ -2,7 +2,6 @@
     <string name="check_updates">Check for updates</string>
     <string name="checking">Checking GitHub…</string>
     <string name="current_version">No newer stable version</string>
-    <string name="update_failed">Update failed; nothing installed.</string>
     <string name="download">Download APK</string>
     <string name="downloading">Downloading and verifying…</string>
     <string name="verified">APK verified. Open the system installer?</string>

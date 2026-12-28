@@ -2,7 +2,6 @@
     <string name="check_updates">检查更新</string>
     <string name="checking">正在检查 GitHub…</string>
     <string name="current_version">暂无更新的稳定版</string>
-    <string name="update_failed">更新失败，未安装</string>
     <string name="download">下载 APK</string>
     <string name="downloading">正在下载并校验…</string>
     <string name="verified">校验通过，打开系统安装器？</string>

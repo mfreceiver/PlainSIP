@@ -1,5 +1,6 @@
 package cn.vectory.plainsip
 
+import androidx.core.view.isVisible
 import androidx.core.net.toUri
 import android.Manifest
 import android.app.Activity
@@ -513,10 +514,7 @@ class MainActivity : Activity() {
         val previous = tab
         swipeSnapAnimator?.cancel(); swipeSnapAnimator = null
         if (currentFocus is EditText) window.insetsController?.hide(WindowInsets.Type.ime())
-        callsBack?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
-        callsBack = null
-        callsTab?.dispose()
-        callsTab = null
+        disposeCallsTab()
         screenPage = null
         root.enabledForTabs = true
         historyDialog?.dismiss()
@@ -543,14 +541,12 @@ class MainActivity : Activity() {
                     val status = entry.statusText(this@MainActivity)
                     entryDialog(entry, title, status, history.file(entry).length() > 44, changed)
                 }
-                override fun stateChanged(state: CallsState) { callsState = state; digits = state.digits; updateDialpadToggle() }
+                override fun stateChanged(state: CallsState) { callsState = state; digits = state.digits; updateCallsBack(); updateDialpadToggle() }
             }).also {
                 root.addView(it.root, LinearLayout.LayoutParams(-1, 0, 1f))
                 it.bind(callsState, store.read(), contacts, registrationSnapshot)
             }
-            callsBack = android.window.OnBackInvokedCallback {
-                if (callsTab?.onBack() != true) { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callsBack!!); callsBack = null; onBackPressedDispatcherFallback() }
-            }.also { onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, it) }
+            updateCallsBack()
         } else {
             page = column().apply { setPadding(dp(4), dp(if (landscape) 2 else 12), dp(4), safeBottom + dp(82)) }
             screenPage = page
@@ -581,8 +577,31 @@ class MainActivity : Activity() {
         swipeOffset = 0f
         scene.invalidateBackdrop()
     }
-    @Suppress("DEPRECATION")
-    private fun onBackPressedDispatcherFallback() { super.onBackPressed() }
+    private fun disposeCallsTab() {
+        // Saving the scroll anchor during disposal can synchronously call stateChanged.
+        val previous = callsTab
+        callsTab = null
+        previous?.dispose()
+        updateCallsBack()
+    }
+
+    private fun updateCallsBack() {
+        if (callsTab?.hasDigits != true) {
+            callsBack?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+            callsBack = null
+        } else if (callsBack == null) {
+            callsBack = android.window.OnBackInvokedCallback { callsTab?.clearDigits() }.also {
+                onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, it)
+            }
+        }
+    }
+
+    private fun playbackPosition(position: Int, duration: Int) = getString(
+        R.string.playback_position,
+        android.text.format.DateUtils.formatElapsedTime(position / 1000L),
+        android.text.format.DateUtils.formatElapsedTime(duration / 1000L)
+    )
+
     private fun keypad() {
         val s = store.read()
         val compact = landscape || resources.configuration.screenHeightDp < 690
@@ -1095,7 +1114,7 @@ class MainActivity : Activity() {
                 val pos = runCatching { media.currentPosition }.getOrDefault(0)
                 val dur = runCatching { media.duration }.getOrDefault(0).coerceAtLeast(0)
                 playbackSeek?.apply { max = dur.coerceAtLeast(1); progress = pos.coerceIn(0,max) }
-                playbackTime?.text = "${android.text.format.DateUtils.formatElapsedTime(pos / 1000L)} / ${android.text.format.DateUtils.formatElapsedTime(dur / 1000L)}"
+                playbackTime?.text = playbackPosition(pos, dur)
             }
             if (media.isPlaying) playbackHandler.postDelayed(this,200L)
         }
@@ -1302,7 +1321,7 @@ class MainActivity : Activity() {
                     override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
                         if (fromUser) {
                             val dur = bar.max
-                            time.text = "${android.text.format.DateUtils.formatElapsedTime(progress / 1000L)} / ${android.text.format.DateUtils.formatElapsedTime(dur / 1000L)}"
+                            time.text = playbackPosition(progress, dur)
                             if (!seeking) try { player?.seekTo(progress) } catch (_: Exception) { }
                         }
                     }
@@ -1435,8 +1454,7 @@ class MainActivity : Activity() {
         audioDialog?.dismiss(); audioDialog = null
         callLayoutListener?.let { root.removeOnLayoutChangeListener(it) }; callLayoutListener = null
         callBack?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
-        callsBack?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }; callsBack = null
-        callsTab?.dispose(); callsTab = null
+        disposeCallsTab()
         historyDialog?.dismiss(); editor?.dismiss(); stopPlayer()
         scene.unbindBackdrop(navigation); scene.unbindBackdrop(dialpadToggle)
         renderedCallId = call.id; renderedRinging = ringing
@@ -1563,7 +1581,7 @@ class MainActivity : Activity() {
         fun fitCall(width: Int) {
             val compact = landscape || resources.configuration.screenHeightDp < 480 || resources.configuration.fontScale >= 1.3f
             avatarArea.visibility = if (compact || resources.configuration.screenHeightDp < 630) View.GONE else View.VISIBLE
-            callScreenMotion.ringing(aura, renderedRinging && avatarArea.visibility == View.VISIBLE)
+            callScreenMotion.ringing(aura, renderedRinging && avatarArea.isVisible)
             account.visibility = if (compact) View.GONE else View.VISIBLE
             number.visibility = if (compact || call.entry.title == call.entry.number) View.GONE else View.VISIBLE
             name.text = if (compact && call.entry.title != call.entry.number) "${call.entry.title}  ·  ${call.entry.number}" else call.entry.title
@@ -1608,9 +1626,9 @@ class MainActivity : Activity() {
                         controls.alpha = 0f; controls.translationY = dp(8).toFloat()
                         controls.animate().alpha(1f).translationY(0f).setDuration(160L).setInterpolator(Motion.standard).start()
                     }
-                    callScreenMotion.ringing(aura, nowRinging && avatarArea.visibility == View.VISIBLE)
+                    callScreenMotion.ringing(aura, nowRinging && avatarArea.isVisible)
                 }
-                if (!ending) callScreenMotion.ringing(aura, nowRinging && avatarArea.visibility == View.VISIBLE)
+                if (!ending) callScreenMotion.ringing(aura, nowRinging && avatarArea.isVisible)
             }
             fun disableControls(group: ViewGroup) {
                 for (i in 0 until group.childCount) {
@@ -1704,8 +1722,7 @@ class MainActivity : Activity() {
         callScreenMotion.cancelAll()
         scene.setAmbientPaused(false)
         updates.cancel()
-        callsBack?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
-        callsTab?.dispose()
+        disposeCallsTab()
         connectionDialog.dismiss()
         scene.unbindBackdrop(navigation)
         scene.unbindBackdrop(dialpadToggle)

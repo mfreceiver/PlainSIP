@@ -16,8 +16,6 @@
     <string name="icon_home">住宅</string>
     <string name="icon_team">团队</string>
     <string name="icon_person">联系人</string>
-    <string name="permission_reason">授权用途</string>
-    <string name="permission_details">麦克风用于通话，通知用于来电及挂断。Android 17 本地交换机需局域网权限，蓝牙耳机需附近设备权限，悬浮窗用于后台计时，安装更新权限可选。</string>
     <string name="diagnose">注册诊断</string>
     <string name="retry">重试</string>
     <string name="network_help">请检查局域网 / VPN 及地址端口。</string>

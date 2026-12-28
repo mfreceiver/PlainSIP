@@ -1,5 +1,6 @@
 package cn.vectory.plainsip
 
+import androidx.core.view.isVisible
 import android.animation.Animator
 import android.content.Context
 import android.graphics.Color
@@ -82,7 +83,7 @@ internal class CallOverlay(private val context: Context) {
         else if (incoming != ringing) swapContent(call, ringing)
         dot?.let {
             val visible = recording
-            if ((it.visibility == View.VISIBLE) != visible) {
+            if (it.isVisible != visible) {
                 dotAnimator?.cancel(); dotAnimator = null
                 it.alpha = 1f
                 it.visibility = if (visible) View.VISIBLE else View.GONE
@@ -205,7 +206,7 @@ internal class CallOverlay(private val context: Context) {
                 addView(dot, LinearLayout.LayoutParams(dp(7),dp(7)).apply { marginStart = dp(8) })
             }
         }
-        dot?.takeIf { it.visibility == View.VISIBLE }?.let { dotAnimator = Motion.pulse(it, 0.55f, 1f, Motion.RECORD_BREATH) }
+        dot?.takeIf { it.isVisible }?.let { dotAnimator = Motion.pulse(it, 0.55f, 1f, Motion.RECORD_BREATH) }
     }
 
     private fun swapContent(call: CallUi, ringing: Boolean) {

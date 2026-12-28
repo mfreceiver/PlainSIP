@@ -1,3 +1,11 @@
+# v1.4.1
+
+- 修复来电回调可能长期持有已关闭页面的问题。
+- 拨号盘有号码时返回清空号码，号码为空时由系统处理返回手势。
+- 更新本地录音状态读取方式，清理未使用的界面资源。
+
+[应用源码](https://github.com/mfreceiver/PlainSIP/tree/v1.4.1) · [Linphone SDK 5.5.52 源码](https://gitlab.linphone.org/BC/public/linphone-sdk/-/tree/5.5.52) · [第三方许可与构建说明](https://github.com/mfreceiver/PlainSIP/blob/v1.4.1/THIRD_PARTY.md)
+
 # v1.4.0
 
 - 账号配置完成后，未注册、离线、注册失败或超时时，可在连接状态旁点击「重试」。
